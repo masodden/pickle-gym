@@ -80,7 +80,7 @@
   const ease = (t) => 0.5 - Math.cos(Math.PI * t) / 2;
 
   /* Автоматическая рамка: охватывает все позы цикла, соотношение 5:4. */
-  function autoView(ex) {
+  function autoView(ex, ratio) {
     const total = ex.frames.reduce((s, f) => s + f.d, 0);
     const tmp = { ex };
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -93,13 +93,19 @@
     const ground = ex.ground == null ? 290 : ex.ground;
     grow([x0, ground + 4], 0);
     if (ex.tool && ex.tool.cable) grow(ex.tool.cable.from, 8);
-    const pad = 22, ratio = 1.25;
+    const pad = 22;
+    ratio = ratio || 1.25;
     x0 -= pad; x1 += pad; y0 -= pad; y1 += pad * 0.6;
     let w = x1 - x0, h = y1 - y0;
     if (h < 160) { y0 -= (160 - h) / 2; h = 160; }
     if (w / h < ratio) { const nw = h * ratio; x0 -= (nw - w) / 2; w = nw; }
     else { const nh = w / ratio; y0 -= nh - h; h = nh; }
     return [x0, y0, w, h].map((v) => +v.toFixed(1));
+  }
+
+  function fitRatio(box) {
+    const w = box.clientWidth, h = box.clientHeight;
+    return w && h ? Math.max(0.75, Math.min(1.9, w / h)) : 1.25;
   }
 
   /* ---------- рисование ---------- */
@@ -118,7 +124,7 @@
       this.opts = Object.assign({ speed: 1, mini: false }, opts || {});
       this.container = container;
       this.svg = el('svg', {
-        viewBox: (ex.view || autoView(ex)).join(' '),
+        viewBox: (ex.view || autoView(ex, fitRatio(container))).join(' '),
         class: 'figure-svg', 'aria-hidden': 'true', preserveAspectRatio: 'xMidYMid meet',
       });
       container.appendChild(this.svg);
