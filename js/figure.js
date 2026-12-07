@@ -12,7 +12,7 @@
     uaN: 4, faN: 2, uaF: -4, faF: -2,
     thN: 0, shN: 0, ftN: 90, thF: 0, shF: 0, ftF: 90,
     // масштаб сегментов (ракурс «к зрителю») и вес IK для ног
-    sfaN: 1, sfaF: 1, shdN: 1, shdF: 1, sftN: 1, sftF: 1, ikN: 0, ikF: 0,
+    suaN: 1, suaF: 1, sfaN: 1, sfaF: 1, shdN: 1, shdF: 1, sftN: 1, sftF: 1, ikN: 0, ikF: 0,
   };
 
   const rad = (a) => (a * Math.PI) / 180;
@@ -60,7 +60,7 @@
       const hp = [hip[0] + offH[0], hip[1] + offH[1]];
       j['shoulder' + s] = sh;
       j['hip' + s] = hp;
-      j['elbow' + s] = add(sh, pose['ua' + s], L.ua);
+      j['elbow' + s] = add(sh, pose['ua' + s], L.ua * pose['sua' + s]);
       j['wrist' + s] = add(j['elbow' + s], pose['fa' + s], L.fa * pose['sfa' + s]);
       j['hand' + s] = add(j['wrist' + s], pose['hd' + s], L.hd * pose['shd' + s]);
       j['knee' + s] = add(hp, pose['th' + s], L.th);
@@ -70,18 +70,37 @@
     return j;
   }
 
-  /* Двухзвенная IK ноги: стопа в заданной точке, колено в сторону bend (+1 вперёд/вправо). */
-  function legIK(hip, target, bend) {
-    const a = L.th, b = L.sh;
-    const v = sub(target, hip);
+  /* Двухзвенная IK: конец цепи в точке target, сгиб (колено/локоть) выбирается
+   * в сторону pref — вектора [x, y], куда должен смотреть сустав. */
+  function ik2(root, target, a, b, pref) {
+    const v = sub(target, root);
     const d = Math.min(a + b - 0.5, Math.max(Math.abs(a - b) + 0.5, Math.hypot(v[0], v[1])));
     const base = Math.atan2(v[1], v[0]);
     const alpha = Math.acos((a * a + d * d - b * b) / (2 * a * d));
-    const c1 = [hip[0] + Math.cos(base + alpha) * a, hip[1] + Math.sin(base + alpha) * a];
-    const c2 = [hip[0] + Math.cos(base - alpha) * a, hip[1] + Math.sin(base - alpha) * a];
-    const knee = (bend >= 0 ? c1[0] >= c2[0] : c1[0] < c2[0]) ? c1 : c2;
-    const kd = norm(sub(target, knee));
-    return { knee, ankle: [knee[0] + kd[0] * b, knee[1] + kd[1] * b] };
+    const c1 = [root[0] + Math.cos(base + alpha) * a, root[1] + Math.sin(base + alpha) * a];
+    const c2 = [root[0] + Math.cos(base - alpha) * a, root[1] + Math.sin(base - alpha) * a];
+    const dot = (c) => (c[0] - root[0]) * pref[0] + (c[1] - root[1]) * pref[1];
+    const mid = dot(c1) >= dot(c2) ? c1 : c2;
+    const kd = norm(sub(target, mid));
+    return { mid, end: [mid[0] + kd[0] * b, mid[1] + kd[1] * b] };
+  }
+
+  /* IK ноги. bend: +1 колено вперёд/вправо, -1 назад/влево.
+   * bend 0 — колено смотрит на зрителя (вид спереди): нога видна укороченной,
+   * колено чуть наружу (out: +1 вправо, -1 влево). */
+  function legIK(hip, target, bend, out) {
+    const a = L.th, b = L.sh;
+    if (bend === 0) {
+      const v = sub(target, hip), d = Math.hypot(v[0], v[1]);
+      if (d < a + b - 1) {
+        const k = a / (a + b), bendAmt = 1 - d / (a + b);
+        const knee = [hip[0] + v[0] * k + (out || 0) * 30 * bendAmt, hip[1] + v[1] * k];
+        return { knee, ankle: target.slice() };
+      }
+      bend = out || 1;
+    }
+    const r = ik2(hip, target, a, b, [bend >= 0 ? 1 : -1, 0]);
+    return { knee: r.mid, ankle: r.end };
   }
 
   function solve(pose, anchor, ex) {
@@ -94,12 +113,22 @@
     ['N', 'F'].forEach((s) => {
       const w = p['ik' + s];
       if (!ik[s] || w <= 0) return;
-      const r = legIK(j['hip' + s], ik[s].at, ik[s].bend == null ? 1 : ik[s].bend);
+      const r = legIK(j['hip' + s], ik[s].at, ik[s].bend == null ? 1 : ik[s].bend, ik[s].out);
       const mix = (u, v) => [u[0] + (v[0] - u[0]) * w, u[1] + (v[1] - u[1]) * w];
       j['knee' + s] = mix(j['knee' + s], r.knee);
       j['ankle' + s] = mix(j['ankle' + s], r.ankle);
       j['toe' + s] = add(j['ankle' + s], p['ft' + s], L.ft * p['sft' + s]);
     });
+    // хват двумя руками: дальняя рука тянется к ближней кисти
+    const g = ex && ex.grip;
+    if (g) {
+      const hd = dir(p.hdN);
+      const target = [j.handN[0] + (g.off ? g.off[0] : 0), j.handN[1] + (g.off ? g.off[1] : 0)];
+      const wt = [target[0] - hd[0] * L.hd, target[1] - hd[1] * L.hd];
+      const r = ik2(j.shoulderF, wt, L.ua, L.fa, g.pref || [0, 1]);
+      j.elbowF = r.mid; j.wristF = r.end;
+      j.handF = [r.end[0] + hd[0] * L.hd, r.end[1] + hd[1] * L.hd];
+    }
     return j;
   }
 
@@ -225,6 +254,7 @@
       P.shN = mk(this.layerBody, skin('legs'));
       P.shortsN = mk(this.layerBody, 'shorts');
       P.shoeN = mk(this.layerBody, 'shoe');
+      if (fr) this.layerBody.appendChild(P.pelvis); // вид спереди: шорты единым блоком поверх штанин
       this.hair = el('circle', { r: 11.6, class: 'fx-hair' }, this.layerBody);
       this.tail = el('ellipse', { rx: 4.6, ry: 7, class: 'fx-hair' }, this.layerBody);
       this.tail.style.display = this.opts.female ? '' : 'none';
@@ -294,7 +324,15 @@
       const low = [j.hip[0] - td[0] * 3, j.hip[1] - td[1] * 3];
       if (this.ex.front) {
         D('torso', seg(along(j.hip, j.shoulder, 0.2), j.shoulder, 12.5, 15, 15.5, 15.5, 0.6, -1));
-        D('pelvis', seg(low, along(j.hip, j.shoulder, 0.3), 13, 13, 13.5, 13.5, 0.5, -1));
+        // шорты спереди: пояс, бёдра и шаг одним контуром
+        const sd = [-td[1], td[0]];
+        const at = (p, u, v) => [p[0] + td[0] * u + sd[0] * v, p[1] + td[1] * u + sd[1] * v];
+        const f = (q) => q[0].toFixed(1) + ' ' + q[1].toFixed(1);
+        const wF = at(j.hip, 13, -13), wN = at(j.hip, 13, 13);
+        const oN = at(j.hipN, -3, 9.5), oF = at(j.hipF, -3, -9.5), cr = at(j.hip, -9, 0);
+        D('pelvis', 'M' + f(wF) + 'L' + f(wN) + 'Q' + f(at(j.hip, 4, 16.5)) + ' ' + f(oN) +
+          'L' + f(at(j.hipN, -8, 0)) + 'Q' + f(at(j.hip, -10, 3)) + ' ' + f(cr) + 'Q' + f(at(j.hip, -10, -3)) + ' ' +
+          f(at(j.hipF, -8, 0)) + 'L' + f(oF) + 'Q' + f(at(j.hip, 4, -16.5)) + ' ' + f(wF) + 'Z');
       } else {
         D('torso', seg(along(j.hip, j.shoulder, 0.2), j.shoulder, 10.8, 9.6, 13.6, 11.6, 0.58, -1));
         D('pelvis', seg(low, along(j.hip, j.shoulder, 0.3), 9.8, 10.4, 10.4, 10.4, 0.5, -1));
@@ -325,7 +363,7 @@
       };
       const mid = [(j.handN[0] + j.handF[0]) / 2, (j.handN[1] + j.handF[1]) / 2];
       if (tool.goblet) {
-        show(this.goblet, true, [j.handN[0] + 1, j.handN[1] - 1]);
+        show(this.goblet, true, [j.handN[0] + 1, j.handN[1] + 11]);
         show(this.dbN, false); show(this.dbF, false);
       } else {
         show(this.goblet, false);
@@ -379,4 +417,5 @@
 
   window.PG = window.PG || {};
   window.PG.Figure = Figure;
+  window.PG.solvePose = (ex, t) => solve(Figure.prototype.poseAt.call({ ex }, t), ex.anchor, ex);
 })();

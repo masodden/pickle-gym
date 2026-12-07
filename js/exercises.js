@@ -45,10 +45,10 @@
     ],
     mistakes: ['Пятки отрываются от пола', 'Колени заваливаются внутрь', 'Круглая спина'],
     frames: [
-      { d: 0.4, hold: true, p: { uaN: 26, faN: 140, uaF: 22, faF: 138 } },
-      { d: 1.6, p: { uaN: 26, faN: 140, uaF: 22, faF: 138 } },
-      { d: 0.3, hold: true, p: { torso: 150, head: 165, thN: 80, shN: -30, thF: 78, shF: -30, uaN: 16, faN: 132, uaF: 12, faF: 130 } },
-      { d: 1.2, p: { torso: 150, head: 165, thN: 80, shN: -30, thF: 78, shF: -30, uaN: 16, faN: 132, uaF: 12, faF: 130 } },
+      { d: 0.4, hold: true, p: { uaN: 18, faN: 160, hdN: 170, uaF: 14, faF: 158, hdF: 168 } },
+      { d: 1.6, p: { uaN: 18, faN: 160, hdN: 170, uaF: 14, faF: 158, hdF: 168 } },
+      { d: 0.3, hold: true, p: { torso: 150, head: 165, thN: 80, shN: -30, thF: 78, shF: -30, uaN: -10, faN: 132, hdN: 140, uaF: -14, faF: 130, hdF: 138 } },
+      { d: 1.2, p: { torso: 150, head: 165, thN: 80, shN: -30, thF: 78, shF: -30, uaN: -10, faN: 132, hdN: 140, uaF: -14, faF: 130, hdF: 138 } },
     ],
   };
 
@@ -166,27 +166,41 @@
     name: 'Паллоф-пресс',
     short: 'Кор, антиротация',
     equip: 'Блок на уровне груди',
-    type: 'reps', scheme: [3, 10, 45], kg: [5, 2.5], perSide: true,
-    anchor: { joint: 'ankleN', at: [215, 286] }, shadowX: 215,
-    props: [{ type: 'post', x: 92, y: 60, px: 112, py: 160 }],
-    tool: { cable: { from: [112, 160], hand: 'mid' } }, focus: ['torso'],
+    type: 'reps', scheme: [3, 10, 45], kg: [5, 2.5], perSide: true, front: true,
+    anchor: { joint: 'hip', at: [200, 200] }, shadowX: 200,
+    props: [{ type: 'post', x: 92, y: 70, px: 104, py: 166 }],
+    tool: { cable: { from: [104, 166], hand: 'mid' } }, focus: ['torso'],
     cues: [
       'Встаньте боком к блоку, рукоять у груди двумя руками.',
       'Ноги на ширине плеч, колени слегка согнуты.',
-      'Выжмите руки вперёд, не давая корпусу повернуться к блоку.',
+      'Выжмите руки прямо вперёд от груди. Блок тянет вбок, а корпус не поворачивается.',
       'Задержитесь на 2 секунды с прямыми руками.',
       'Медленно верните рукоять к груди.',
     ],
     mistakes: ['Корпус поворачивается к блоку', 'Задержка дыхания', 'Слишком большой вес'],
     frames: [
-      { d: 0.3, hold: true, p: pallof({ uaN: 10, faN: 130, hdN: 140, uaF: 8, faF: 128, hdF: 138 }) },
-      { d: 1.0, p: pallof({ uaN: 10, faN: 130, hdN: 140, uaF: 8, faF: 128, hdF: 138 }) },
-      { d: 2.0, hold: true, p: pallof({ uaN: 80, faN: 88, hdN: 92, uaF: 78, faF: 86, hdF: 90 }) },
-      { d: 1.0, p: pallof({ uaN: 80, faN: 88, hdN: 92, uaF: 78, faF: 86, hdF: 90 }) },
+      { d: 0.3, hold: true, p: pallof(pallofIn()) },
+      { d: 1.0, p: pallof(pallofIn()) },
+      { d: 2.0, hold: true, p: pallof(pallofOut()) },
+      { d: 1.0, p: pallof(pallofOut()) },
     ],
   };
+  /* Вид спереди: руки «к зрителю» показаны укороченными. */
+  function pallofIn() { return mirror({ uaN: 14, faN: -116, sfaN: 0.6, hdN: -116, shdN: 0.7 }); }
+  /* Руки выжаты вперёд. Камера чуть справа (3/4), поэтому «вперёд» на экране — вправо. */
+  function pallofOut() {
+    return { uaN: 66, suaN: 0.42, faN: 66, sfaN: 0.42, hdN: 72, shdN: 0.6,
+      uaF: 80, suaF: 0.8, faF: 80, sfaF: 0.8, hdF: 80, shdF: 0.6 };
+  }
   function pallof(o) {
-    return Object.assign({ thN: 12, shN: -12, thF: 12, shF: -12 }, o);
+    return front_stand(Object.assign({ thN: 6, shN: 0, thF: -6, shF: 0 }, o));
+  }
+  /* Копирует позу ближней руки на дальнюю зеркально (для вида спереди). */
+  function mirror(o) {
+    const r = Object.assign({}, o);
+    ['ua', 'fa', 'hd'].forEach((k) => { if (o[k + 'N'] != null) r[k + 'F'] = -o[k + 'N']; });
+    ['sua', 'sfa', 'shd'].forEach((k) => { if (o[k + 'N'] != null) r[k + 'F'] = o[k + 'N']; });
+    return r;
   }
 
   const wristBase = {
@@ -247,26 +261,24 @@
   /* ===================== Тренировка B ===================== */
 
   EX.armcircles = {
-    name: 'Вращения руками и наклоны',
-    short: 'Разминка плеч и корпуса',
+    name: 'Круги руками',
+    short: 'Разминка плеч',
     equip: 'Без инвентаря',
-    type: 'time', scheme: [1, 60, 0], kg: null, front: true,
+    type: 'time', scheme: [1, 60, 0], kg: null,
     anchor: { joint: 'hip', at: [200, 200] }, shadowX: 200,
     focus: [],
     cues: [
       'Встаньте прямо, ноги на ширине плеч.',
-      'Большие круги прямыми руками: вперёд, потом назад.',
-      'Добавьте лёгкие наклоны корпуса в стороны.',
-      'Движения плавные, без рывков.',
+      'Большие круги прямыми руками вперёд, затем столько же назад.',
+      'Плечи опущены, корпус не раскачивается.',
+      'Начните с небольшой амплитуды и постепенно увеличивайте.',
     ],
-    mistakes: ['Резкие рывки', 'Задержка дыхания'],
-    frames: [
-      { d: 0.45, p: front_stand({ uaN: 90, faN: 90, uaF: -90, faF: -90 }) },
-      { d: 0.45, p: front_stand({ uaN: 170, faN: 170, uaF: -170, faF: -170 }) },
-      { d: 0.45, p: front_stand({ uaN: 260, faN: 260, uaF: -260, faF: -260, torso: 172 }) },
-      { d: 0.45, p: front_stand({ uaN: 350, faN: 350, uaF: -350, faF: -350, torso: 188 }) },
-    ],
+    mistakes: ['Резкие рывки', 'Плечи поднимаются к ушам'],
+    frames: [0, 90, 180, 270, 360, 270, 180, 90].map((a) => ({ d: 0.36, p: circ(a) })),
   };
+  function circ(a) {
+    return { uaN: a, faN: a, hdN: a, uaF: a - 8, faF: a - 8, hdF: a - 8, thN: 3, shN: -3, thF: -3, shF: 3 };
+  }
   function front_stand(o) {
     return Object.assign({ thN: 8, shN: 4, thF: -8, shF: -4, ftN: 70, ftF: -70, sftN: 0.6, sftF: 0.6 }, o);
   }
@@ -278,7 +290,7 @@
     type: 'reps', scheme: [3, 8, 90], kg: [6, 3], pair: true, perSide: true,
     anchor: { joint: 'ankleN', at: [230, 286] }, shadowX: 200,
     props: [{ type: 'bench', x: 92, y: 250, w: 70 }],
-    ik: { F: { at: [140, 244], bend: 1 } },
+    ik: { F: { at: [153, 243], bend: 1 } },
     tool: { dbN: true, dbF: true }, focus: ['legs'],
     cues: [
       'Встаньте спиной к скамье, носок задней ноги положите на скамью.',
@@ -289,10 +301,10 @@
     ],
     mistakes: ['Колено уходит внутрь', 'Слишком короткий шаг', 'Корпус падает вперёд'],
     frames: [
-      { d: 0.4, hold: true, p: { thN: 22, shN: -10, ftN: 90, ftF: -150, ikF: 1, uaN: 0, faN: 0, uaF: 0, faF: 0 } },
-      { d: 1.6, p: { thN: 22, shN: -10, ftN: 90, ftF: -150, ikF: 1, uaN: 0, faN: 0, uaF: 0, faF: 0 } },
-      { d: 0.3, hold: true, p: { torso: 172, thN: 78, shN: -22, ftN: 90, ftF: -150, ikF: 1, uaN: 2, faN: 0, uaF: 2, faF: 0 } },
-      { d: 1.3, p: { torso: 172, thN: 78, shN: -22, ftN: 90, ftF: -150, ikF: 1, uaN: 2, faN: 0, uaF: 2, faF: 0 } },
+      { d: 0.4, hold: true, p: { thN: 22, shN: -10, ftN: 90, ftF: -75, ikF: 1, uaN: 0, faN: 0, uaF: 0, faF: 0 } },
+      { d: 1.6, p: { thN: 22, shN: -10, ftN: 90, ftF: -75, ikF: 1, uaN: 0, faN: 0, uaF: 0, faF: 0 } },
+      { d: 0.3, hold: true, p: { torso: 172, thN: 78, shN: -22, ftN: 90, ftF: -75, ikF: 1, uaN: 2, faN: 0, uaF: 2, faF: 0 } },
+      { d: 1.3, p: { torso: 172, thN: 78, shN: -22, ftN: 90, ftF: -75, ikF: 1, uaN: 2, faN: 0, uaF: 2, faF: 0 } },
     ],
   };
 
@@ -301,8 +313,8 @@
     short: 'Икры, ахилл',
     equip: 'Ступенька',
     type: 'reps', scheme: [3, 12, 45], kg: null, perSide: true,
-    anchor: { joint: 'toeN', at: [224, 262] }, shadowX: 210, ground: 290,
-    props: [{ type: 'step', x: 170, y: 266, w: 58 }, { type: 'post', x: 262, y: 120, px: 266, py: 120 }],
+    anchor: { joint: 'toeN', at: [226, 262] }, shadowX: 220, ground: 290,
+    props: [{ type: 'step', x: 215, y: 266, w: 52 }, { type: 'post', x: 274, y: 120, px: 278, py: 120 }],
     focus: ['legs'],
     cues: [
       'Встаньте носком одной ноги на край ступеньки, пятка свисает.',
@@ -313,10 +325,10 @@
     ],
     mistakes: ['Быстрое опускание', 'Сгибание колена', 'Неполная амплитуда'],
     frames: [
-      { d: 0.3, hold: true, p: calf({ ftN: 112 }) },
-      { d: 1.0, p: calf({ ftN: 112 }) },
-      { d: 0.8, hold: true, p: calf({ ftN: 42 }) },
-      { d: 2.2, p: calf({ ftN: 42 }) },
+      { d: 0.3, hold: true, p: calf({ ftN: 110 }) },
+      { d: 1.0, p: calf({ ftN: 110 }) },
+      { d: 0.8, hold: true, p: calf({ ftN: 52 }) },
+      { d: 2.2, p: calf({ ftN: 52 }) },
     ],
   };
   function calf(o) {
@@ -343,10 +355,10 @@
     ],
     mistakes: ['Локти разведены в стороны на 90°', 'Отрыв таза', 'Удар гантелями вверху'],
     frames: [
-      { d: 0.3, hold: true, p: press({ uaN: -25, faN: 178, uaF: -29, faF: 176 }) },
-      { d: 1.1, p: press({ uaN: -25, faN: 178, uaF: -29, faF: 176 }) },
-      { d: 0.4, hold: true, p: press({ uaN: 165, faN: 172, uaF: 161, faF: 170 }) },
-      { d: 1.8, p: press({ uaN: 165, faN: 172, uaF: 161, faF: 170 }) },
+      { d: 0.3, hold: true, p: press({ uaN: 15, faN: 180, uaF: 11, faF: 178 }) },
+      { d: 1.1, p: press({ uaN: 15, faN: 180, uaF: 11, faF: 178 }) },
+      { d: 0.4, hold: true, p: press({ uaN: 174, faN: 176, uaF: 170, faF: 174 }) },
+      { d: 1.8, p: press({ uaN: 174, faN: 176, uaF: 170, faF: 174 }) },
     ],
   };
   function press(o) {
@@ -372,8 +384,8 @@
     frames: [
       { d: 0.3, hold: true, p: { torso: 176, thN: 6, shN: -6, thF: -6, shF: 0, uaN: 100, faN: 98, uaF: 98, faF: 96 } },
       { d: 1.0, p: { torso: 176, thN: 6, shN: -6, thF: -6, shF: 0, uaN: 100, faN: 98, uaF: 98, faF: 96 } },
-      { d: 0.8, hold: true, p: { torso: 178, thN: 6, shN: -6, thF: -6, shF: 0, uaN: -98, faN: 150, uaF: -100, faF: 148 } },
-      { d: 1.6, p: { torso: 178, thN: 6, shN: -6, thF: -6, shF: 0, uaN: -98, faN: 150, uaF: -100, faF: 148 } },
+      { d: 0.8, hold: true, p: { torso: 178, thN: 6, shN: -6, thF: -6, shF: 0, uaN: -95, suaN: 0.45, faN: 172, uaF: -97, suaF: 0.45, faF: 170 } },
+      { d: 1.6, p: { torso: 178, thN: 6, shN: -6, thF: -6, shF: 0, uaN: -95, suaN: 0.45, faN: 172, uaF: -97, suaF: 0.45, faF: 170 } },
     ],
   };
 
@@ -400,7 +412,7 @@
     ],
   };
   function splank(o) {
-    return Object.assign({ head: -100, uaF: 0, faF: 0, sfaF: 0.3, shdF: 0.3, uaN: 175, faN: 178, ftN: -10, ftF: -10, sftN: 0.5, sftF: 0.5 }, o);
+    return Object.assign({ head: -100, uaF: 0, faF: 90, sfaF: 0.45, hdF: 90, shdF: 0.6, uaN: 175, faN: 178, ftN: -10, ftF: -10, sftN: 0.5, sftF: 0.5 }, o);
   }
 
   EX.revcrunch = {
@@ -434,25 +446,33 @@
     name: 'Наружная ротация на блоке',
     short: 'Плечо, вращательная манжета',
     equip: 'Блок на уровне пояса, полотенце',
-    type: 'reps', scheme: [3, 12, 30], kg: [2.5, 1.25], perSide: true,
-    anchor: { joint: 'ankleN', at: [200, 286] }, shadowX: 200,
-    props: [{ type: 'post', x: 110, y: 120, px: 120, py: 222 }],
-    tool: { cable: { from: [120, 222], hand: 'N' } }, focus: ['arms'],
+    type: 'reps', scheme: [3, 12, 30], kg: [2.5, 1.25], perSide: true, front: true,
+    anchor: { joint: 'hip', at: [200, 200] }, shadowX: 200,
+    props: [{ type: 'post', x: 92, y: 110, px: 104, py: 181 }],
+    tool: { cable: { from: [104, 181], hand: 'N' } }, focus: ['arms'],
     cues: [
       'Встаньте боком к блоку, рабочая рука дальняя от него.',
       'Полотенце между локтем и боком, локоть согнут под 90°.',
-      'Поверните предплечье наружу, от живота в сторону.',
-      'Локоть остаётся прижатым к боку.',
-      'Медленно верните назад.',
+      'Начало: предплечье лежит поперёк живота.',
+      'Поверните предплечье наружу, как дверь на петле. Локоть остаётся у бока.',
+      'Медленно верните назад к животу.',
     ],
     mistakes: ['Локоть отходит от корпуса', 'Поворот всем телом', 'Слишком большой вес'],
     frames: [
-      { d: 0.3, hold: true, p: { uaN: 2, faN: 92, sfaN: 1, uaF: -4, faF: -2 } },
-      { d: 1.0, p: { uaN: 2, faN: 92, sfaN: 1, uaF: -4, faF: -2 } },
-      { d: 0.5, hold: true, p: { uaN: 2, faN: 92, sfaN: 0.25, shdN: 0.4, uaF: -4, faF: -2 } },
-      { d: 1.6, p: { uaN: 2, faN: 92, sfaN: 0.25, shdN: 0.4, uaF: -4, faF: -2 } },
+      { d: 0.3, hold: true, p: er(-90, 0.85) },
+      { d: 0.45, p: er(-90, 0.85) },
+      { d: 0.06, p: er(-90, 0.06) },
+      { d: 0.5, p: er(90, 0.06) },
+      { d: 0.5, hold: true, p: er(90, 0.62) },
+      { d: 0.8, p: er(90, 0.62) },
+      { d: 0.06, p: er(90, 0.06) },
+      { d: 0.7, p: er(-90, 0.06) },
     ],
   };
+  /* Вид спереди: предплечье поперёк живота (-90) → вперёд (укорочено) → наружу (+90). */
+  function er(a, k) {
+    return front_stand({ uaN: 3, faN: a, sfaN: k, hdN: a, shdN: Math.max(0.35, k), uaF: -4, faF: -2, thN: 6, shN: 0, thF: -6, shF: 0 });
+  }
 
   /* ===================== Тренировка C ===================== */
 
@@ -487,7 +507,7 @@
     equip: 'Без инвентаря или гантель',
     type: 'reps', scheme: [3, 8, 60], kg: null, perSide: true, front: true,
     anchor: { joint: 'ankleF', at: [150, 286] }, shadowX: 200,
-    ik: { N: { at: [250, 286], bend: 1 } },
+    ik: { N: { at: [250, 286], bend: 0, out: 1 } },
     focus: ['legs'],
     cues: [
       'Встаньте в широкую стойку, носки чуть врозь.',
@@ -498,14 +518,16 @@
     ],
     mistakes: ['Пятка отрывается', 'Колено уходит за носок внутрь', 'Круглая спина'],
     frames: [
-      { d: 0.3, hold: true, p: lat({ thF: -28, shF: -28, torso: 180 }) },
-      { d: 1.2, p: lat({ thF: -28, shF: -28, torso: 180 }) },
-      { d: 0.4, hold: true, p: lat({ thF: -58, shF: -58, torso: 172 }) },
-      { d: 1.1, p: lat({ thF: -58, shF: -58, torso: 172 }) },
+      { d: 0.3, hold: true, p: lat({ thF: -30, shF: -30, torso: 180 }) },
+      { d: 1.2, p: lat({ thF: -30, shF: -30, torso: 180 }) },
+      { d: 0.4, hold: true, p: lat({ thF: -55, shF: -55, torso: 176, head: 178 }) },
+      { d: 1.1, p: lat({ thF: -55, shF: -55, torso: 176, head: 178 }) },
     ],
   };
+  /* Ладони сцеплены у груди, локти вниз. */
+  function latArms() { return mirror({ uaN: 12, faN: -140, sfaN: 0.7, hdN: -100, shdN: 0.6 }); }
   function lat(o) {
-    return Object.assign({ ikN: 1, ftN: 70, ftF: -70, sftN: 0.6, sftF: 0.6, uaN: -28, faN: -150, uaF: 28, faF: 150 }, o);
+    return Object.assign({ ikN: 1, ftN: 70, ftF: -70, sftN: 0.6, sftF: 0.6 }, latArms(), o);
   }
 
   EX.seatedrow = {
@@ -514,7 +536,7 @@
     equip: 'Блок',
     type: 'reps', scheme: [3, 12, 60], kg: [25, 12.5],
     anchor: { joint: 'hip', at: [170, 262] }, shadowX: 200,
-    props: [{ type: 'box', x: 140, y: 270, w: 50 }, { type: 'post', x: 300, y: 150, px: 296, py: 256 }],
+    props: [{ type: 'box', x: 140, y: 270, w: 50 }, { type: 'post', x: 300, y: 150, px: 296, py: 256 }, { type: 'line', x1: 264, y1: 289, x2: 261, y2: 254, w: 6 }],
     tool: { cable: { from: [296, 256], hand: 'mid' } }, focus: ['arms'],
     cues: [
       'Сядьте, стопы упираются в платформу, колени слегка согнуты.',
@@ -541,7 +563,7 @@
     equip: 'Верхний блок, рукоять',
     type: 'reps', scheme: [3, 10, 45], kg: [7.5, 5], perSide: true, front: true,
     anchor: { joint: 'ankleF', at: [160, 286] }, shadowX: 200,
-    ik: { N: { at: [244, 286], bend: 1 } },
+    ik: { N: { at: [244, 286], bend: 0, out: 1 } }, grip: { off: [-3, 3], pref: [-0.4, 1] },
     props: [{ type: 'post', x: 318, y: 70, px: 300, py: 78 }],
     tool: { cable: { from: [300, 78], hand: 'mid' } }, focus: ['torso'],
     cues: [
@@ -642,8 +664,8 @@
       { d: 0.8, p: sh({ torso: 172, uaN: 30, faN: 100, hdN: 120 }) },
       { d: 0.25, hold: true, p: sh({ torso: 184, uaN: -70, faN: -40, hdN: -20, thN: 4, shN: -14, thF: 22, shF: -2 }) },
       { d: 0.45, p: sh({ torso: 184, uaN: -70, faN: -40, hdN: -20, thN: 4, shN: -14, thF: 22, shF: -2 }) },
-      { d: 0.35, hold: true, p: sh({ torso: 168, uaN: 150, faN: 168, hdN: 190, thN: 22, shN: -2, thF: 4, shF: -16 }) },
-      { d: 0.8, p: sh({ torso: 168, uaN: 150, faN: 168, hdN: 190, thN: 22, shN: -2, thF: 4, shF: -16 }) },
+      { d: 0.35, hold: true, p: sh({ torso: 168, uaN: 100, faN: 128, hdN: 145, thN: 22, shN: -2, thF: 4, shF: -16 }) },
+      { d: 0.8, p: sh({ torso: 168, uaN: 100, faN: 128, hdN: 145, thN: 22, shN: -2, thF: 4, shF: -16 }) },
     ],
   };
   function sh(o) {
