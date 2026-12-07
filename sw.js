@@ -1,7 +1,7 @@
 /* Pickle Gym service worker.
  * Сначала сеть (свежая версия), при отсутствии интернета — кэш.
  * При каждом выпуске меняйте VERSION, тогда в приложении появится кнопка «Обновить». */
-const VERSION = 'pg-v0.6.0';
+const VERSION = 'pg-v0.7.0';
 const ASSETS = [
   './', 'index.html', 'manifest.webmanifest', 'css/styles.css',
   'js/figure.js', 'js/exercises.js', 'js/app.js',
@@ -15,7 +15,7 @@ self.addEventListener('install', (e) => {
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== 'pg-meta').map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -31,4 +31,33 @@ self.addEventListener('fetch', (e) => {
       return res;
     }).catch(() => caches.match(req, { ignoreSearch: true }).then((hit) => hit || caches.match('index.html')))
   );
+});
+
+/* Мягкое напоминание: Chrome на Android сам решает, когда запускать периодическую синхронизацию. */
+self.addEventListener('periodicsync', (e) => {
+  if (e.tag !== 'pg-nudge') return;
+  e.waitUntil((async () => {
+    const c = await caches.open('pg-meta');
+    const res = await c.match('meta');
+    if (!res) return;
+    const m = await res.json();
+    if (!m.nudge || !m.last) return;
+    const days = Math.floor((Date.now() - new Date(m.last).getTime()) / 86400000);
+    const sent = await c.match('sent');
+    const lastSent = sent ? +(await sent.text()) : 0;
+    if (days < 3 || Date.now() - lastSent < 20 * 3600000) return;
+    await self.registration.showNotification('Пора на тренировку', {
+      body: (m.name ? m.name + ', п' : 'П') + 'рошло ' + days + ' дн. без силовой. 40 минут — и неделя засчитана.',
+      icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: 'pg-nudge',
+    });
+    await c.put('sent', new Response(String(Date.now())));
+  })());
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window' }).then((list) => {
+    const w = list.find((x) => x.url.startsWith(self.registration.scope));
+    return w ? w.focus() : self.clients.openWindow(self.registration.scope);
+  }));
 });

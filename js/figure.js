@@ -241,6 +241,9 @@
       this.dbN = this.makeDumbbell(this.layerFront);
       this.dbF = this.makeDumbbell(this.layerFar, true);
       this.bar = el('line', { class: 'fx-bar' }, this.layerFront);
+      this.paddle = el('g', { class: 'fx-paddle' }, this.layerFront);
+      el('rect', { x: -2, y: -2.6, width: 12, height: 5.2, rx: 2, class: 'fx-paddle-grip' }, this.paddle);
+      el('rect', { x: 9, y: -9, width: 22, height: 18, rx: 7, class: 'fx-paddle-face' }, this.paddle);
       this.goblet = el('g', { class: 'fx-db' }, this.layerFront);
       el('rect', { x: -8, y: -15, width: 16, height: 8, rx: 3, class: 'fx-db-plate' }, this.goblet);
       el('rect', { x: -2.5, y: -7, width: 5, height: 14, class: 'fx-db-hub' }, this.goblet);
@@ -329,6 +332,11 @@
         show(this.dbN, !!tool.dbN, j.handN);
         show(this.dbF, !!tool.dbF, j.handF);
       }
+      if (tool.paddle) {
+        const v = sub(j.handN, j.wristN), ang = (Math.atan2(v[1], v[0]) * 180) / Math.PI;
+        this.paddle.style.display = '';
+        this.paddle.setAttribute('transform', `translate(${j.handN[0].toFixed(1)} ${j.handN[1].toFixed(1)}) rotate(${ang.toFixed(1)})`);
+      } else this.paddle.style.display = 'none';
       if (tool.cable) {
         const from = tool.cable.from;
         const to = tool.cable.hand === 'mid' ? mid : j['hand' + (tool.cable.hand || 'N')];

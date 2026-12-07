@@ -2,7 +2,8 @@
 (function () {
   'use strict';
 
-  const { EX, PROGRAM, ORDER, schemeFor, weekLevel, Figure } = window.PG;
+  const { EX, PROGRAM, ORDER, schemeFor, planScheme, weekLevel, Figure } = window.PG;
+  const mainHist = (p) => p.history.filter((e) => ORDER.includes(e.w));
   const KEY = 'pickle-gym.v1';
   const LEVELS = { easy: 'Легко', normal: 'Нормально', hard: 'Сложно' };
   const LEVEL_KEYS = ['easy', 'normal', 'hard'];
@@ -16,7 +17,7 @@
     return {
       v: 1, active: 'p1',
       profiles: { p1: freshProfile('p1', '', 0) },
-      settings: { beep: true, voice: true, countVoice: false, vibrate: true },
+      settings: { beep: true, voice: true, countVoice: false, vibrate: true, tempo: 1, remind: { days: [1, 3, 5], time: '18:00', nudge: false } },
     };
   }
   let S;
@@ -25,7 +26,18 @@
   if (S.profiles.p2 && !S.profiles.p2.history.length && /^(Профиль 2)?$/.test(S.profiles.p2.name)) {
     delete S.profiles.p2; if (S.active === 'p2') S.active = 'p1';
   }
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* хранилище недоступно */ } };
+  S.settings = Object.assign({ tempo: 1, remind: { days: [1, 3, 5], time: '18:00', nudge: false } }, S.settings);
+  const save = () => {
+    try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* хранилище недоступно */ }
+    syncMeta();
+  };
+  /* Данные для фоновых напоминаний: service worker не видит localStorage, поэтому кладём их в Cache. */
+  function syncMeta() {
+    if (!('caches' in window)) return;
+    const last = Object.values(S.profiles).map((x) => (x.history.find((e) => ['A', 'B', 'C'].includes(e.w)) || {}).date).filter(Boolean).sort().pop() || null;
+    const meta = { nudge: !!S.settings.remind.nudge, last, name: (S.profiles[S.active] || {}).name || '' };
+    caches.open('pg-meta').then((c) => c.put('meta', new Response(JSON.stringify(meta)))).catch(() => {});
+  }
   const prof = () => S.profiles[S.active];
 
   /* ---------- утилиты ---------- */
@@ -95,30 +107,30 @@
   function weekInfo(p) {
     const now = weekKey(new Date());
     const per = {};
-    p.history.forEach((e) => { const k = weekKey(e.date); per[k] = (per[k] || 0) + 1; });
+    mainHist(p).forEach((e) => { const k = weekKey(e.date); per[k] = (per[k] || 0) + 1; });
     const past = Object.keys(per).filter((k) => k !== now && per[k] >= 2).sort((a, b) => new Date(a) - new Date(b));
     const week = past.length + 1;
     const inWeek = per[now] || 0;
-    return { n: p.history.length, week, cycleWeek: ((week - 1) % 8) + 1, inWeek, past: past.map((k) => per[k]) };
+    return { n: mainHist(p).length, week, cycleWeek: ((week - 1) % 8) + 1, inWeek, past: past.map((k) => per[k]) };
   }
-  function nextWorkout(p) { const av = available(); return av[p.history.length % av.length]; }
+  function nextWorkout(p) { const av = available(); return av[mainHist(p).length % av.length]; }
   function currentLevel(p) { return p.level || weekLevel(weekInfo(p).week); }
   function kgFor(p, ex) {
     if (!ex.kg) return null;
     return p.weights[ex.id] != null ? p.weights[ex.id] : ex.kg[p.preset] != null ? ex.kg[p.preset] : ex.kg[0];
   }
   const kgStep = (kg) => (kg < 5 ? 0.5 : kg < 20 ? 1 : 2.5);
-  function doseText(ex, level) {
-    const [s, r] = schemeFor(ex, level);
+  function doseText(ex, level, key) {
+    const [s, r] = key ? planScheme(key, ex, level) : schemeFor(ex, level);
     const unit = ex.type === 'time' ? (r >= 60 ? fmtTime(r) : r + ' с') : String(r);
     return (s > 1 ? s + ' × ' : '') + unit + (ex.perSide ? ' / ст.' : '');
   }
   function estimateMin(key, level) {
     let sec = 0;
     PROGRAM[key].list.forEach((id) => {
-      const ex = EX[id], [s, r, rest] = schemeFor(ex, level);
+      const ex = EX[id], [s, r, rest] = planScheme(key, ex, level);
       const cyc = ex.frames.reduce((a, f) => a + f.d, 0);
-      const work = ex.type === 'time' ? r : r * cyc;
+      const work = ex.type === 'time' ? r : (r * cyc) / (S.settings.tempo || 1);
       sec += s * work * (ex.perSide ? 2 : 1) + (s - 1) * rest + 20;
     });
     return Math.round(sec / 60);
@@ -201,6 +213,12 @@
       <h3 class="section-title">В тренировке</h3>
       <div class="ex-list" id="list"></div>
 
+      <h3 class="section-title">Быстрые занятия</h3>
+      <div class="quick">${Object.keys(PROGRAM).filter((k) => PROGRAM[k].extra).map((k) => `
+        <button class="quick-card" data-q="${k}"><span class="quick-min">${PROGRAM[k].minutes} мин</span>
+          <b>${esc(PROGRAM[k].title)}</b><small>${esc(PROGRAM[k].hint)}</small></button>`).join('')}
+      </div>
+
       <h3 class="section-title">Дальше в программе</h3>
       <div class="soon-row">
         ${ORDER.filter((k) => k !== key).map((k) => `<div class="soon"><b>Тренировка ${k}</b>${esc(PROGRAM[k].title)}${PROGRAM[k].soon ? ' · скоро' : ''}</div>`).join('')}
@@ -225,20 +243,36 @@
       figures.filter((f) => f.container.closest('#list')).forEach((f) => f.destroy());
       figures = figures.filter((f) => !f.container.closest('#list'));
       list.innerHTML = '';
-      W.list.forEach((id) => list.appendChild(exRow(EX[id], lv)));
+      W.list.forEach((id) => list.appendChild(exRow(EX[id], lv, key)));
     }
     setSeg(level);
     s.querySelector('#start').onclick = () => startWorkout(key, currentLevel(p));
     s.querySelector('#who').onclick = () => { tab = 'profile'; render(); };
     s.querySelector('#how').onclick = howItWorks;
+    s.querySelectorAll('[data-q]').forEach((b) => (b.onclick = () => quickSheet(b.dataset.q)));
     return s;
+  }
+
+  /* Быстрое занятие: список и старт */
+  function quickSheet(k) {
+    const Q = PROGRAM[k];
+    const back = h('<div class="sheet-back"></div>');
+    const sh = h(`<div class="sheet"><div class="grabber"></div>
+      <h2>${esc(Q.title)}</h2><p class="sub" style="margin:4px 0 14px">${esc(Q.hint)} · ≈ ${Q.minutes} мин</p>
+      <div class="ex-list" id="ql"></div><div style="height:16px"></div>
+      <button class="btn" id="qs">${ICON.play.replace('currentColor', '#11140a')}Начать</button></div>`);
+    document.body.append(back, sh);
+    Q.list.forEach((id) => sh.querySelector('#ql').appendChild(exRow(EX[id], 'normal', k)));
+    const close = () => { sh.classList.add('closing'); back.classList.add('closing'); setTimeout(() => { sh.remove(); back.remove(); }, 280); };
+    back.onclick = close;
+    sh.querySelector('#qs').onclick = () => { sh.remove(); back.remove(); startWorkout(k, 'normal'); };
   }
 
   /* ---------- мотивация ---------- */
   const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
   function weekStreak(p) {
     const per = {};
-    p.history.forEach((e) => { const k = weekKey(e.date); per[k] = (per[k] || 0) + 1; });
+    mainHist(p).forEach((e) => { const k = weekKey(e.date); per[k] = (per[k] || 0) + 1; });
     const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
     let n = (per[weekKey(d)] || 0) >= 2 ? 1 : 0;
     for (;;) { d.setDate(d.getDate() - 7); if ((per[weekKey(d)] || 0) >= 2) n++; else break; }
@@ -253,11 +287,12 @@
     return lastText(p);
   }
   function statsRow(p) {
+    const n = mainHist(p).length;
     if (!p.history.length) return '';
     const mins = Math.round(p.history.reduce((a, e) => a + (e.dur || 0), 0) / 60);
     const streak = weekStreak(p);
     return `<div class="stats home-stats">
-      <div class="stat"><b>${p.history.length}</b><span>${plural(p.history.length, 'тренировка', 'тренировки', 'тренировок')}</span></div>
+      <div class="stat"><b>${n}</b><span>${plural(n, 'тренировка', 'тренировки', 'тренировок')}</span></div>
       <div class="stat"><b>${streak}</b><span>${plural(streak, 'неделя', 'недели', 'недель')} подряд</span></div>
       <div class="stat"><b>${mins >= 120 ? Math.round(mins / 60) : mins}</b><span>${mins >= 120 ? 'часов' : 'минут'} в зале</span></div></div>`;
   }
@@ -291,8 +326,9 @@
   }
 
   function daysSince(p) {
-    if (!p.history.length) return null;
-    const d0 = new Date(p.history[0].date); d0.setHours(0, 0, 0, 0);
+    const mh = mainHist(p);
+    if (!mh.length) return null;
+    const d0 = new Date(mh[0].date); d0.setHours(0, 0, 0, 0);
     const d1 = new Date(); d1.setHours(0, 0, 0, 0);
     return Math.round((d1 - d0) / 86400000);
   }
@@ -333,13 +369,13 @@
     back.onclick = close; sh.querySelector('#ok').onclick = close;
   }
 
-  function exRow(ex, level) {
+  function exRow(ex, level, key) {
     const r = h(`<button class="ex-row">
       <div class="ex-thumb"></div>
       <div><h3>${esc(ex.name)}</h3><p>${esc(ex.short)}</p></div>
-      <span class="dose">${doseText(ex, level)}</span></button>`);
+      <span class="dose">${doseText(ex, level, key)}</span></button>`);
     requestAnimationFrame(() => mountFigure(r.querySelector('.ex-thumb'), ex, {}, false));
-    r.onclick = () => openExercise(ex, level);
+    r.onclick = () => openExercise(ex, level, null, key);
     return r;
   }
 
@@ -351,18 +387,18 @@
       <p class="sub">Нажмите на упражнение, чтобы посмотреть технику в движении.</p>
       <div id="groups"></div></main>`);
     const g = s.querySelector('#groups');
-    ORDER.forEach((k) => {
-      g.appendChild(h(`<h3 class="section-title">Тренировка ${k} · ${esc(PROGRAM[k].title)}</h3>`));
+    Object.keys(PROGRAM).forEach((k) => {
+      g.appendChild(h(`<h3 class="section-title">${PROGRAM[k].extra ? '' : 'Тренировка ' + k + ' · '}${esc(PROGRAM[k].title)}</h3>`));
       if (PROGRAM[k].soon) { g.appendChild(h('<div class="soon">Появится в полной версии</div>')); return; }
       const list = h('<div class="ex-list"></div>');
-      PROGRAM[k].list.forEach((id) => list.appendChild(exRow(EX[id], lv)));
+      PROGRAM[k].list.forEach((id) => list.appendChild(exRow(EX[id], lv, k)));
       g.appendChild(list);
     });
     return s;
   }
 
   /* ---------- лист «как делать» ---------- */
-  function openExercise(ex, level, onClose) {
+  function openExercise(ex, level, onClose, key) {
     const back = h('<div class="sheet-back"></div>');
     const sh = h(`<div class="sheet" role="dialog" aria-label="${esc(ex.name)}">
       <div class="grabber"></div>
@@ -370,7 +406,7 @@
         <div class="speed"><button data-s="0.5">0.5×</button><button data-s="1" class="on">1×</button></div>
       </div>
       <h2>${esc(ex.name)}</h2>
-      <div class="meta"><span>${esc(ex.equip)}</span><span><b>${doseText(ex, level)}</b></span>${ex.perSide ? '<span>на каждую сторону</span>' : ''}</div>
+      <div class="meta"><span>${esc(ex.equip)}</span><span><b>${doseText(ex, level, key)}</b></span>${ex.perSide ? '<span>на каждую сторону</span>' : ''}</div>
       <ol class="steps">${ex.cues.map((c) => `<li>${esc(c)}</li>`).join('')}</ol>
       <h3 class="section-title">Частые ошибки</h3>
       <div class="mistakes">${ex.mistakes.map((m) => `<span>${esc(m)}</span>`).join('')}</div>
@@ -401,13 +437,13 @@
     const p = prof();
     const items = PROGRAM[key].list.map((id) => {
       const ex = EX[id];
-      const [sets, target, rest] = schemeFor(ex, level);
+      const [sets, target, rest] = planScheme(key, ex, level);
       return { ex, sets, target, rest, status: 'todo', full: true, setsDone: 0 };
     });
     P = { key, level, items, i: 0, set: 1, side: 1, rep: 0, phase: 'ready', paused: false, started: Date.now(), timer: null, deadline: 0, remain: 0, fig: null, el: null };
     keepAwake(true);
     buildPlayer();
-    gotoReady(0, 10);
+    gotoReady(0, PROGRAM[key].extra ? 5 : 10);
   }
 
   function buildPlayer() {
@@ -447,7 +483,7 @@
     $('pClose').onclick = confirmExit;
     $('pHelp').onclick = () => {
       const was = P.paused; setPaused(true);
-      openExercise(P.items[P.i].ex, P.level, () => { if (!was) setPaused(false); });
+      openExercise(P.items[P.i].ex, P.level, () => { if (!was) setPaused(false); }, P.key);
     };
     $('pPrev').onclick = () => { if (P.i > 0) { P.items[P.i].status = P.items[P.i].status === 'done' ? 'done' : 'todo'; gotoReady(P.i - 1, 15); } };
     $('pNext').onclick = () => { const it = P.items[P.i]; if (it.status !== 'done') it.status = 'skip'; advance(); };
@@ -460,7 +496,7 @@
   function setFigure(ex) {
     if (P.fig && P.fig.ex === ex) return;
     if (P.fig) P.fig.destroy();
-    P.fig = new Figure(q('pFig'), ex, { female: prof().preset === 1 });
+    P.fig = new Figure(q('pFig'), ex, { female: prof().preset === 1, speed: S.settings.tempo || 1 });
     P.fig.svg.style.animation = 'screenIn .4s var(--ease) both';
   }
 
@@ -686,12 +722,16 @@
     if (done > 0) { p.history.unshift(entry); save(); }
     const name = p.name || '';
     const praise = pick(['Отличная работа', 'Так держать', 'Мощно', 'Вы молодец']);
-    const msg = done > 0 ? finishMessage(p, p.history.length, wasAway) : { title: 'Ничего страшного', text: 'Сегодня не получилось — бывает. Попробуйте в следующий раз начать с уровня «легко».' };
+    const extra = PROGRAM[entry.w].extra;
+    const msg = done > 0 && extra ? (entry.w === 'W'
+      ? { title: 'Можно на корт', text: 'Тело разогрето, суставы готовы. Хорошей игры!' }
+      : { title: 'Быстрое занятие', text: 'Такие 10 минут в игровые дни — лучшая профилактика локтя и плеча.' })
+      : done > 0 ? finishMessage(p, mainHist(p).length, wasAway) : { title: 'Ничего страшного', text: 'Сегодня не получилось — бывает. Попробуйте в следующий раз начать с уровня «легко».' };
     say(`${praise}${name ? ', ' + name : ''}! Тренировка завершена.`);
     const s = h(`<div class="player"><div class="finish">
       <div class="medal">${ICON.check}</div>
       <h1 class="hello">${praise}${name ? ', ' + esc(name) : ''}!</h1>
-      <p class="sub">Тренировка ${entry.w} · ${LEVELS[entry.level].toLowerCase()}</p>
+      <p class="sub">${PROGRAM[entry.w].extra ? esc(PROGRAM[entry.w].title) : 'Тренировка ' + entry.w + ' · ' + LEVELS[entry.level].toLowerCase()}</p>
       <div class="stats">
         <div class="stat"><b>${fmtTime(dur)}</b><span>время</span></div>
         <div class="stat"><b>${done}/${entry.total}</b><span>упражнений</span></div>
@@ -734,7 +774,7 @@
     const hist = p.history.slice(0, 30).map((e) => {
       const d = new Date(e.date);
       const feel = e.feel == null ? '' : ' · ' + ['легко', 'нормально', 'тяжело'][e.feel];
-      return `<div class="row"><div class="l"><b>Тренировка ${e.w}</b><small>${d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })} · ${fmtTime(e.dur)} · ${LEVELS[e.level].toLowerCase()}${feel}</small></div><span class="dose">${e.done}/${e.total}</span></div>`;
+      return `<div class="row"><div class="l"><b>${PROGRAM[e.w] && PROGRAM[e.w].extra ? esc(PROGRAM[e.w].title) : 'Тренировка ' + e.w}</b><small>${d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })} · ${fmtTime(e.dur)} · ${LEVELS[e.level].toLowerCase()}${feel}</small></div><span class="dose">${e.done}/${e.total}</span></div>`;
     }).join('');
     const s = h(`<main class="screen">
       <div class="topbar"><div class="brand"><span class="brand-dot"></span>Профиль</div></div>
@@ -756,6 +796,25 @@
           <div class="seg" id="preset" style="grid-template-columns:1fr 1fr;margin:0"><span class="thumb" style="width:calc((100% - 8px)/2)"></span>
           <button data-p="0">Мужская</button><button data-p="1">Женская</button></div></div>
       </div>
+
+      <h3 class="section-title">Напоминания</h3>
+      <div class="card">
+        <div class="field"><label>Дни тренировок</label>
+          <div class="days" id="rDays">${['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'].map((d, i) => `<button data-d="${(i + 1) % 7}" class="${S.settings.remind.days.includes((i + 1) % 7) ? 'on' : ''}">${d}</button>`).join('')}</div></div>
+        <div class="field"><label>Время</label><input type="time" id="rTime" value="${esc(S.settings.remind.time)}"></div>
+        <a class="btn small" id="gcal" target="_blank" rel="noopener">Добавить в Google Календарь</a>
+        <div style="height:8px"></div>
+        <button class="btn ghost small" id="ics">Файл для другого календаря (.ics)</button>
+        <p class="p-note" style="margin-top:10px">Календарь напомнит в выбранные дни и время, даже если приложение закрыто.</p>
+      </div>
+      <div class="list" style="margin-top:8px">
+        ${'<button class="row" id="nudge" style="text-align:left"><div class="l"><b>Если давно не тренировались</b><small>Уведомление через 3 дня без силовой. Android, установленное приложение</small></div><span class="switch ' + (S.settings.remind.nudge ? 'on' : '') + '"></span></button>'}
+      </div>
+
+      <h3 class="section-title">Темп повторов</h3>
+      <div class="seg" id="tempo" style="margin-top:0"><span class="thumb"></span>
+        <button data-t="0.75">Медленнее</button><button data-t="1">Обычный</button><button data-t="1.25">Быстрее</button></div>
+      <p class="seg-hint">Фигурка и счёт повторов подстроятся под ваш темп.</p>
 
       <h3 class="section-title">Звук и подсказки</h3>
       <div class="list">
@@ -795,12 +854,38 @@
       b.querySelector('.switch').classList.toggle('on', S.settings[k]);
       if (k === 'voice' && S.settings[k]) say('Голосовые подсказки включены', true);
     }));
-    s.querySelector('#exp').onclick = () => {
-      const blob = new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob); a.download = 'pickle-gym-' + new Date().toISOString().slice(0, 10) + '.json';
-      a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    // напоминания
+    const R = S.settings.remind;
+    const updCal = () => { s.querySelector('#gcal').href = gcalUrl(R); };
+    updCal();
+    s.querySelectorAll('#rDays button').forEach((b) => (b.onclick = () => {
+      const d = +b.dataset.d, i = R.days.indexOf(d);
+      if (i >= 0) { if (R.days.length > 1) R.days.splice(i, 1); } else R.days.push(d);
+      R.days.sort(); save();
+      s.querySelectorAll('#rDays button').forEach((x) => x.classList.toggle('on', R.days.includes(+x.dataset.d)));
+      updCal();
+    }));
+    s.querySelector('#rTime').onchange = (e) => { R.time = e.target.value || '18:00'; save(); updCal(); };
+    s.querySelector('#ics').onclick = () => download(icsText(R), 'pickle-gym-reminder.ics', 'text/calendar');
+    s.querySelector('#nudge').onclick = async () => {
+      const sw = s.querySelector('#nudge .switch');
+      if (R.nudge) { R.nudge = false; save(); sw.classList.remove('on'); unregisterNudge(); return; }
+      const res = await registerNudge();
+      if (res === 'ok') { R.nudge = true; save(); sw.classList.add('on'); toast('Готово: напомню, если будет перерыв'); }
+      else if (res === 'denied') toast('Уведомления запрещены в настройках браузера');
+      else toast('Работает только в установленном приложении на Android. Используйте календарь');
     };
+    // темп
+    const tp = s.querySelector('#tempo');
+    const setT = (v) => {
+      const i = [0.75, 1, 1.25].indexOf(v);
+      tp.querySelector('.thumb').style.transform = `translateX(${Math.max(0, i) * 100}%)`;
+      tp.querySelectorAll('button').forEach((b) => b.classList.toggle('on', +b.dataset.t === v));
+    };
+    setT(S.settings.tempo || 1);
+    tp.querySelectorAll('button').forEach((b) => (b.onclick = () => { S.settings.tempo = +b.dataset.t; save(); setT(S.settings.tempo); }));
+
+    s.querySelector('#exp').onclick = () => download(JSON.stringify(S, null, 2), 'pickle-gym-' + new Date().toISOString().slice(0, 10) + '.json', 'application/json');
     s.querySelector('#imp').onchange = (e) => {
       const f = e.target.files[0]; if (!f) return;
       f.text().then((t) => {
@@ -811,6 +896,64 @@
     };
     return s;
   }
+  function download(text, name, type) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  /* ---------- календарь и уведомления ---------- */
+  const BYDAY = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+  const appUrl = () => location.origin + location.pathname.replace(/index\.html$/, '');
+  function firstSlot(R) {
+    const [hh, mm] = R.time.split(':').map(Number);
+    const d = new Date(); d.setSeconds(0, 0);
+    for (let i = 0; i < 8; i++) {
+      const c = new Date(d); c.setDate(d.getDate() + i); c.setHours(hh, mm, 0, 0);
+      if (R.days.includes(c.getDay()) && c > d) return c;
+    }
+    return d;
+  }
+  const stamp = (d) => d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0') +
+    'T' + String(d.getHours()).padStart(2, '0') + String(d.getMinutes()).padStart(2, '0') + '00';
+  function gcalUrl(R) {
+    const st = firstSlot(R), en = new Date(st.getTime() + 60 * 60000);
+    const q = new URLSearchParams({
+      action: 'TEMPLATE', text: 'Тренировка Pickle Gym',
+      dates: stamp(st) + '/' + stamp(en),
+      ctz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+      recur: 'RRULE:FREQ=WEEKLY;BYDAY=' + R.days.map((d) => BYDAY[d]).join(','),
+      details: 'Открыть приложение: ' + appUrl(),
+    });
+    return 'https://calendar.google.com/calendar/render?' + q.toString();
+  }
+  function icsText(R) {
+    const st = firstSlot(R), en = new Date(st.getTime() + 60 * 60000);
+    return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Pickle Gym//RU', 'BEGIN:VEVENT',
+      'UID:pickle-gym-' + Date.now() + '@pickle-gym', 'DTSTAMP:' + stamp(new Date()),
+      'DTSTART:' + stamp(st), 'DTEND:' + stamp(en),
+      'RRULE:FREQ=WEEKLY;BYDAY=' + R.days.map((d) => BYDAY[d]).join(','),
+      'SUMMARY:Тренировка Pickle Gym', 'DESCRIPTION:Открыть приложение: ' + appUrl(), 'URL:' + appUrl(),
+      'BEGIN:VALARM', 'TRIGGER:-PT15M', 'ACTION:DISPLAY', 'DESCRIPTION:Тренировка через 15 минут', 'END:VALARM',
+      'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+  }
+  async function registerNudge() {
+    if (!('Notification' in window) || !('serviceWorker' in navigator)) return 'unsupported';
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') return 'denied';
+    const reg = await navigator.serviceWorker.ready;
+    if (!('periodicSync' in reg)) return 'unsupported';
+    try {
+      await reg.periodicSync.register('pg-nudge', { minInterval: 12 * 60 * 60 * 1000 });
+      reg.showNotification('Напоминания включены', { body: 'Напомню, если между силовыми будет перерыв больше 3 дней.', icon: 'icons/icon-192.png', tag: 'pg-test' });
+      return 'ok';
+    } catch (e) { return 'unsupported'; }
+  }
+  async function unregisterNudge() {
+    try { const reg = await navigator.serviceWorker.ready; if ('periodicSync' in reg) await reg.periodicSync.unregister('pg-nudge'); } catch (e) { /* */ }
+  }
+
   function toggleRow(k, title, sub) {
     return `<button class="row" data-set="${k}" style="text-align:left"><div class="l"><b>${title}</b><small>${sub}</small></div><span class="switch ${S.settings[k] ? 'on' : ''}"></span></button>`;
   }

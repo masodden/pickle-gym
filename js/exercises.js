@@ -620,10 +620,52 @@
     return Object.assign({ torso: 133, head: 130, thN: -22, shN: -16, thF: -26, shF: -18 }, o);
   }
 
+
+  /* ===================== Быстрые занятия ===================== */
+  EX.shadow = {
+    name: 'Теневые удары с ракеткой',
+    short: 'Разминка удара, плечо, корпус',
+    equip: 'Ракетка',
+    type: 'reps', scheme: [1, 10, 0], kg: null,
+    anchor: { joint: 'ankleN', at: [210, 286] }, shadowX: 200,
+    tool: { paddle: true }, focus: ['arms', 'torso'],
+    cues: [
+      'Стойка готовности: ноги шире плеч, колени согнуты, ракетка перед собой.',
+      'Плавный замах назад за счёт поворота корпуса.',
+      'Удар вперёд снизу вверх, вес переносится на переднюю ногу.',
+      'Проводка: ракетка заканчивает движение у противоположного плеча.',
+      'Темп спокойный, 50–70% от игрового. Чередуйте форхенд и бэкхенд.',
+    ],
+    mistakes: ['Удар одной рукой без корпуса', 'Резкие движения без разогрева', 'Прямые колени'],
+    frames: [
+      { d: 0.3, hold: true, p: sh({ torso: 172, uaN: 30, faN: 100, hdN: 120 }) },
+      { d: 0.8, p: sh({ torso: 172, uaN: 30, faN: 100, hdN: 120 }) },
+      { d: 0.25, hold: true, p: sh({ torso: 184, uaN: -70, faN: -40, hdN: -20, thN: 4, shN: -14, thF: 22, shF: -2 }) },
+      { d: 0.45, p: sh({ torso: 184, uaN: -70, faN: -40, hdN: -20, thN: 4, shN: -14, thF: 22, shF: -2 }) },
+      { d: 0.35, hold: true, p: sh({ torso: 168, uaN: 150, faN: 168, hdN: 190, thN: 22, shN: -2, thF: 4, shF: -16 }) },
+      { d: 0.8, p: sh({ torso: 168, uaN: 150, faN: 168, hdN: 190, thN: 22, shN: -2, thF: 4, shF: -16 }) },
+    ],
+  };
+  function sh(o) {
+    return Object.assign({ thN: 14, shN: -12, thF: 14, shF: -12, uaF: 20, faF: 60 }, o);
+  }
+
   const PROGRAM = {
     A: { title: 'Ноги и тяга', list: ['march', 'goblet', 'rdl', 'pulldown', 'dbrow', 'bridge', 'pallof', 'wristecc', 'wristiso'] },
     B: { title: 'Одна нога и жим', list: ['armcircles', 'splitsquat', 'calfraise', 'inclinepress', 'facepull', 'sideplank', 'revcrunch', 'extrot', 'wristecc'] },
     C: { title: 'Атлетизм и ротация', list: ['march', 'stepup', 'latlunge', 'seatedrow', 'woodchop', 'farmer', 'yraise', 'wristiso'] },
+    M: {
+      title: 'Руки и мобильность', extra: true, minutes: 10,
+      hint: 'В игровые дни, до или после игры',
+      list: ['wristecc', 'wristiso', 'extrot', 'calfraise', 'latlunge', 'sideplank'],
+      doses: { wristecc: [2, 12, 20], wristiso: [2, 30, 20], extrot: [2, 12, 20], calfraise: [2, 12, 20], latlunge: [1, 8, 0], sideplank: [1, 30, 0] },
+    },
+    W: {
+      title: 'Разминка перед игрой', extra: true, minutes: 6,
+      hint: 'За 10 минут до выхода на корт',
+      list: ['march', 'armcircles', 'latlunge', 'calfraise', 'shadow'],
+      doses: { march: [1, 60, 0], armcircles: [1, 45, 0], latlunge: [1, 6, 0], calfraise: [1, 10, 0], shadow: [1, 10, 0] },
+    },
   };
   const ORDER = ['A', 'B', 'C'];
 
@@ -651,5 +693,10 @@
 
   Object.keys(EX).forEach((k) => { EX[k].id = k; });
   window.PG = window.PG || {};
-  Object.assign(window.PG, { EX, PROGRAM, ORDER, schemeFor, weekLevel });
+  /* Схема упражнения в конкретной программе (быстрые занятия задают свою дозировку). */
+  function planScheme(key, ex, level) {
+    const d = PROGRAM[key] && PROGRAM[key].doses && PROGRAM[key].doses[ex.id];
+    return d ? d.slice() : schemeFor(ex, level);
+  }
+  Object.assign(window.PG, { EX, PROGRAM, ORDER, schemeFor, planScheme, weekLevel });
 })();
