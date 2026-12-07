@@ -15,12 +15,16 @@
   function defaults() {
     return {
       v: 1, active: 'p1',
-      profiles: { p1: freshProfile('p1', '', 0), p2: freshProfile('p2', '', 1) },
+      profiles: { p1: freshProfile('p1', '', 0) },
       settings: { beep: true, voice: true, countVoice: false, vibrate: true },
     };
   }
   let S;
   try { S = JSON.parse(localStorage.getItem(KEY)) || defaults(); } catch (e) { S = defaults(); }
+  // миграция: пустой второй профиль из первой версии убираем
+  if (S.profiles.p2 && !S.profiles.p2.history.length && /^(Профиль 2)?$/.test(S.profiles.p2.name)) {
+    delete S.profiles.p2; if (S.active === 'p2') S.active = 'p1';
+  }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* хранилище недоступно */ } };
   const prof = () => S.profiles[S.active];
 
@@ -81,10 +85,21 @@
 
   /* ---------- программа и прогресс ---------- */
   const available = () => ORDER.filter((k) => !PROGRAM[k].soon);
+  /* Неделя программы засчитывается по календарю, если в ней было хотя бы 2 тренировки.
+     Лишние тренировки не ускоряют рост нагрузки, пропуски не ломают программу. */
+  function weekKey(date) {
+    const d = new Date(date); d.setHours(0, 0, 0, 0);
+    d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+    return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+  }
   function weekInfo(p) {
-    const n = p.history.length;
-    const week = Math.floor(n / 3) + 1;
-    return { n, week, cycleWeek: ((week - 1) % 8) + 1, inWeek: n % 3 };
+    const now = weekKey(new Date());
+    const per = {};
+    p.history.forEach((e) => { const k = weekKey(e.date); per[k] = (per[k] || 0) + 1; });
+    const past = Object.keys(per).filter((k) => k !== now && per[k] >= 2).sort((a, b) => new Date(a) - new Date(b));
+    const week = past.length + 1;
+    const inWeek = per[now] || 0;
+    return { n: p.history.length, week, cycleWeek: ((week - 1) % 8) + 1, inWeek, past: past.map((k) => per[k]) };
   }
   function nextWorkout(p) { const av = available(); return av[p.history.length % av.length]; }
   function currentLevel(p) { return p.level || weekLevel(weekInfo(p).week); }
@@ -149,10 +164,9 @@
     const hello = hour < 12 ? 'Доброе утро' : hour < 18 ? 'Добрый день' : 'Добрый вечер';
     const weeks = Array.from({ length: 8 }, (_, w) => {
       const base = Math.floor((wi.week - 1) / 8) * 8;
-      const cells = [0, 1, 2].map((i) => {
-        const idx = (base + w) * 3 + i;
-        return `<i class="${idx < wi.n ? 'on' : ''}"></i>`;
-      }).join('');
+      const absW = base + w;
+      const cnt = absW < wi.week - 1 ? wi.past[absW] : absW === wi.week - 1 ? wi.inWeek : 0;
+      const cells = [0, 1, 2].map((i) => `<i class="${i < cnt ? 'on' : ''}"></i>`).join('');
       return `<div class="week ${w + 1 === wi.cycleWeek ? 'current' : ''}">${cells}</div>`;
     }).join('');
 
@@ -164,7 +178,7 @@
       <h1 class="hello">${hello}${p.name ? ', ' + esc(p.name) : ''}!</h1>
       <p class="sub">${lastText(p)}</p>
       <button class="weeks-card" id="how">
-        <div class="week-meta"><span>Неделя программы <b>${wi.cycleWeek}</b> из 8</span><span>${wi.inWeek} из 3 тренировок ⓘ</span></div>
+        <div class="week-meta"><span>Неделя <b>${wi.cycleWeek}</b> из 8</span><span>На этой неделе: <b>${wi.inWeek}</b> ⓘ</span></div>
         <div class="weeks">${weeks}</div>
       </button>
 
@@ -246,7 +260,7 @@
         <li>Три тренировки A, B и C идут по кругу. Каждая нагружает всё тело, но с разным акцентом.</li>
         <li>Дни любые. Откройте приложение и нажмите «Начать»: следующая тренировка подставится сама.</li>
         <li>Оптимально 3 раза в неделю, между силовыми хотя бы день отдыха.</li>
-        <li>«Неделя программы» — это 3 выполненные тренировки, а не календарная неделя. Пропуск ничего не ломает.</li>
+        <li>Неделя программы засчитывается, если за календарную неделю было хотя бы 2 тренировки. Лишние тренировки не ускоряют рост нагрузки, а пропущенная неделя просто не засчитывается.</li>
         <li>Через 8 недель цикл начинается заново, с новыми рабочими весами.</li>
       </ol>
       <h3 class="section-title">Уровень по неделям</h3>
@@ -668,6 +682,7 @@
         <button class="profile ${x.id === S.active ? 'on' : ''}" data-id="${x.id}">
           <span class="avatar" style="${x.preset ? 'background:#ff7a59;color:#2a0f08' : ''}">${esc(initial(x.name))}</span>
           <b>${esc(x.name)}</b><small>${x.history.length} ${plural(x.history.length, 'тренировка', 'тренировки', 'тренировок')}</small></button>`).join('')}
+        ${Object.keys(S.profiles).length < 4 ? '<button class="profile add" id="addP"><span class="avatar" style="background:var(--surface-3);color:var(--text)">+</span><b>Добавить</b><small>если с одного телефона</small></button>' : ''}
       </div>
 
       <h3 class="section-title">Данные профиля</h3>
@@ -679,7 +694,7 @@
         </div>
         <div class="field" style="margin:0"><label>Стартовые веса и фигурка</label>
           <div class="seg" id="preset" style="grid-template-columns:1fr 1fr;margin:0"><span class="thumb" style="width:calc((100% - 8px)/2)"></span>
-          <button data-p="0">Стандартные</button><button data-p="1">Облегчённые</button></div></div>
+          <button data-p="0">Мужская</button><button data-p="1">Женская</button></div></div>
       </div>
 
       <h3 class="section-title">Звук и подсказки</h3>
@@ -701,7 +716,14 @@
       <p class="p-note" style="margin-top:14px;text-align:center">Данные хранятся только на этом телефоне.</p>
     </main>`);
 
-    s.querySelectorAll('.profile').forEach((b) => (b.onclick = () => { S.active = b.dataset.id; save(); render(); }));
+    s.querySelectorAll('.profile[data-id]').forEach((b) => (b.onclick = () => { S.active = b.dataset.id; save(); render(); }));
+    const add = s.querySelector('#addP');
+    if (add) add.onclick = () => profileSheet('Новый профиль', 'Свой прогресс, веса и история. Удобно, если тренируетесь вдвоём с одного телефона.', (name, preset) => {
+      let i = 1; while (S.profiles['p' + i]) i++;
+      const id = 'p' + i;
+      S.profiles[id] = freshProfile(id, name || 'Профиль ' + i, preset);
+      S.active = id; save(); render();
+    });
     const bind = (id, key) => (s.querySelector(id).onchange = (e) => { p[key] = e.target.value.trim() || (key === 'name' ? p.name : ''); save(); if (key === 'name') render(); });
     bind('#fName', 'name'); bind('#fH', 'height'); bind('#fW', 'bodyweight');
     const ps = s.querySelector('#preset');
@@ -759,22 +781,32 @@
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded) { reloaded = true; location.reload(); } });
   }
 
-  /* Первый запуск: имена профилей */
-  function onboarding() {
+  /* Лист с именем и типом фигурки: первый запуск и новый профиль */
+  function profileSheet(title, text, done) {
     const back = h('<div class="sheet-back"></div>');
     const sh = h(`<div class="sheet"><div class="grabber"></div>
-      <h2>Добро пожаловать!</h2>
-      <p class="sub" style="margin:6px 0 18px">В приложении два профиля, у каждого свой прогресс и веса. Как вас зовут?</p>
-      <div class="field"><label>Профиль 1</label><input id="n1" placeholder="Ваше имя" maxlength="20"></div>
-      <div class="field"><label>Профиль 2</label><input id="n2" placeholder="Имя партнёра" maxlength="20"></div>
+      <h2>${esc(title)}</h2>
+      <p class="sub" style="margin:6px 0 18px">${esc(text)}</p>
+      <div class="field"><label>Имя</label><input id="n1" placeholder="Как вас зовут?" maxlength="20"></div>
+      <div class="field"><label>Фигурка и стартовые веса</label>
+        <div class="seg" id="pp" style="grid-template-columns:1fr 1fr;margin:0"><span class="thumb" style="width:calc((100% - 8px)/2)"></span>
+        <button data-p="0" class="on">Мужская</button><button data-p="1">Женская</button></div></div>
       <div style="height:6px"></div><button class="btn" id="go">Поехали</button></div>`);
     document.body.append(back, sh);
-    sh.querySelector('#go').onclick = () => {
-      S.profiles.p1.name = sh.querySelector('#n1').value.trim() || 'Профиль 1';
-      S.profiles.p2.name = sh.querySelector('#n2').value.trim() || 'Профиль 2';
-      save(); sh.classList.add('closing'); back.classList.add('closing');
-      setTimeout(() => { sh.remove(); back.remove(); render(); }, 280);
-    };
+    let preset = 0;
+    sh.querySelectorAll('#pp button').forEach((b) => (b.onclick = () => {
+      preset = +b.dataset.p;
+      sh.querySelector('#pp .thumb').style.transform = `translateX(${preset * 100}%)`;
+      sh.querySelectorAll('#pp button').forEach((x) => x.classList.toggle('on', x === b));
+    }));
+    const close = () => { sh.classList.add('closing'); back.classList.add('closing'); setTimeout(() => { sh.remove(); back.remove(); }, 280); };
+    sh.querySelector('#go').onclick = () => { done(sh.querySelector('#n1').value.trim(), preset); close(); };
+    return close;
+  }
+  function onboarding() {
+    profileSheet('Добро пожаловать!', 'Прогресс хранится на этом телефоне. Если тренируетесь вдвоём с одного телефона, второй профиль можно добавить позже в разделе «Профиль».', (name, preset) => {
+      S.profiles.p1.name = name || 'Профиль 1'; S.profiles.p1.preset = preset; save(); render();
+    });
   }
 
   window.PG.app = { render, state: () => S, startWorkout };
