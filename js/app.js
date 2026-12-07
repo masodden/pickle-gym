@@ -1,0 +1,735 @@
+/* Pickle Gym — интерфейс приложения. */
+(function () {
+  'use strict';
+
+  const { EX, PROGRAM, ORDER, schemeFor, weekLevel, Figure } = window.PG;
+  const KEY = 'pickle-gym.v1';
+  const LEVELS = { easy: 'Легко', normal: 'Нормально', hard: 'Сложно' };
+  const LEVEL_KEYS = ['easy', 'normal', 'hard'];
+  const $app = document.getElementById('app');
+
+  /* ---------- хранилище ---------- */
+  function freshProfile(id, name, preset) {
+    return { id, name, preset, level: null, weights: {}, streak: {}, history: [], height: '', bodyweight: '' };
+  }
+  function defaults() {
+    return {
+      v: 1, active: 'p1',
+      profiles: { p1: freshProfile('p1', '', 0), p2: freshProfile('p2', '', 1) },
+      settings: { beep: true, voice: true, countVoice: false, vibrate: true },
+    };
+  }
+  let S;
+  try { S = JSON.parse(localStorage.getItem(KEY)) || defaults(); } catch (e) { S = defaults(); }
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* хранилище недоступно */ } };
+  const prof = () => S.profiles[S.active];
+
+  /* ---------- утилиты ---------- */
+  const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const plural = (n, a, b, c) => { const m10 = n % 10, m100 = n % 100; return m10 === 1 && m100 !== 11 ? a : m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20) ? b : c; };
+  const fmtTime = (s) => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+  const initial = (n) => (n || '?').trim().charAt(0).toUpperCase();
+
+  const ICON = {
+    home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg>',
+    list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/></svg>',
+    user: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>',
+    close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+    help: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5V14"/><circle cx="12" cy="17.2" r=".6" fill="currentColor"/></svg>',
+    pause: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg>',
+    play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l10-6.5a1 1 0 0 0 0-1.7l-10-6.5A1 1 0 0 0 8 5.5z"/></svg>',
+    prev: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>',
+    next: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>',
+    check: '<svg viewBox="0 0 24 24" fill="none" stroke="#11140a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  };
+
+  /* ---------- звук, голос, вибрация ---------- */
+  let actx = null;
+  function audioUnlock() {
+    try { if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); } catch (e) { /* нет звука */ }
+  }
+  function beep(freq = 880, dur = 0.09, vol = 0.18) {
+    if (!S.settings.beep || !actx) return;
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = 'sine'; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, actx.currentTime);
+    g.gain.exponentialRampToValueAtTime(vol, actx.currentTime + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + dur);
+    o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime + dur + 0.02);
+  }
+  function say(text, force) {
+    if ((!S.settings.voice && !force) || !('speechSynthesis' in window)) return;
+    try {
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = 'ru-RU'; u.rate = 1.05;
+      const v = speechSynthesis.getVoices().find((x) => x.lang && x.lang.startsWith('ru'));
+      if (v) u.voice = v;
+      speechSynthesis.speak(u);
+    } catch (e) { /* без голоса */ }
+  }
+  const buzz = (ms) => { if (S.settings.vibrate && navigator.vibrate) navigator.vibrate(ms); };
+
+  let wakeLock = null;
+  async function keepAwake(on) {
+    try {
+      if (on && 'wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen');
+      else if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
+    } catch (e) { /* не поддерживается */ }
+  }
+
+  /* ---------- программа и прогресс ---------- */
+  const available = () => ORDER.filter((k) => !PROGRAM[k].soon);
+  function weekInfo(p) {
+    const n = p.history.length;
+    const week = Math.floor(n / 3) + 1;
+    return { n, week, cycleWeek: ((week - 1) % 8) + 1, inWeek: n % 3 };
+  }
+  function nextWorkout(p) { const av = available(); return av[p.history.length % av.length]; }
+  function currentLevel(p) { return p.level || weekLevel(weekInfo(p).week); }
+  function kgFor(p, ex) {
+    if (!ex.kg) return null;
+    return p.weights[ex.id] != null ? p.weights[ex.id] : ex.kg[p.preset] != null ? ex.kg[p.preset] : ex.kg[0];
+  }
+  const kgStep = (kg) => (kg < 5 ? 0.5 : kg < 20 ? 1 : 2.5);
+  function doseText(ex, level) {
+    const [s, r] = schemeFor(ex, level);
+    const unit = ex.type === 'time' ? (r >= 60 ? fmtTime(r) : r + ' с') : String(r);
+    return (s > 1 ? s + ' × ' : '') + unit + (ex.perSide ? ' / ст.' : '');
+  }
+  function estimateMin(key, level) {
+    let sec = 0;
+    PROGRAM[key].list.forEach((id) => {
+      const ex = EX[id], [s, r, rest] = schemeFor(ex, level);
+      const cyc = ex.frames.reduce((a, f) => a + f.d, 0);
+      const work = ex.type === 'time' ? r : r * cyc;
+      sec += s * work * (ex.perSide ? 2 : 1) + (s - 1) * rest + 20;
+    });
+    return Math.round(sec / 60);
+  }
+
+  /* ---------- фигурки на экране ---------- */
+  let figures = [];
+  function mountFigure(box, ex, opts, playing) {
+    const f = new Figure(box, ex, Object.assign({ female: prof().preset === 1 }, opts));
+    if (playing) f.play(); else f.render(ex.frames.slice(0, 2).reduce((a, x) => a + x.d, 0));
+    figures.push(f);
+    return f;
+  }
+  function clearFigures() { figures.forEach((f) => f.destroy()); figures = []; }
+
+  /* ---------- навигация ---------- */
+  let tab = 'home';
+  function render() {
+    clearFigures();
+    $app.innerHTML = '';
+    const screen = tab === 'home' ? homeScreen() : tab === 'library' ? libraryScreen() : profileScreen();
+    $app.appendChild(screen);
+    $app.appendChild(navBar());
+    window.scrollTo(0, 0);
+  }
+  function navBar() {
+    const n = h(`<nav class="nav">
+      <button data-t="home">${ICON.home}<span>Главная</span></button>
+      <button data-t="library">${ICON.list}<span>Упражнения</span></button>
+      <button data-t="profile">${ICON.user}<span>Профиль</span></button></nav>`);
+    n.querySelectorAll('button').forEach((b) => {
+      b.classList.toggle('on', b.dataset.t === tab);
+      b.onclick = () => { if (tab !== b.dataset.t) { tab = b.dataset.t; render(); } };
+    });
+    return n;
+  }
+
+  /* ---------- главная ---------- */
+  function homeScreen() {
+    const p = prof(), wi = weekInfo(p), key = nextWorkout(p), W = PROGRAM[key];
+    const level = currentLevel(p), rec = weekLevel(wi.week);
+    const hour = new Date().getHours();
+    const hello = hour < 12 ? 'Доброе утро' : hour < 18 ? 'Добрый день' : 'Добрый вечер';
+    const weeks = Array.from({ length: 8 }, (_, w) => {
+      const base = Math.floor((wi.week - 1) / 8) * 8;
+      const cells = [0, 1, 2].map((i) => {
+        const idx = (base + w) * 3 + i;
+        return `<i class="${idx < wi.n ? 'on' : ''}"></i>`;
+      }).join('');
+      return `<div class="week ${w + 1 === wi.cycleWeek ? 'current' : ''}">${cells}</div>`;
+    }).join('');
+
+    const s = h(`<main class="screen">
+      <div class="topbar">
+        <div class="brand"><span class="brand-dot"></span>Pickle Gym</div>
+        <button class="chip" id="who"><span class="avatar">${esc(initial(p.name || 'Я'))}</span>${esc(p.name || 'Профиль')}</button>
+      </div>
+      <h1 class="hello">${hello}${p.name ? ', ' + esc(p.name) : ''}!</h1>
+      <p class="sub">Неделя ${wi.cycleWeek} из 8 · ${wi.inWeek} из 3 тренировок на этой неделе</p>
+      <div class="weeks">${weeks}</div>
+
+      <section class="card hero">
+        <div class="hero-figure" id="heroFig"></div>
+        <div class="hero-body">
+          <span class="tag">Тренировка ${key}</span>
+          <h2>${esc(W.title)}</h2>
+          <div class="meta"><span><b>${W.list.length}</b> ${plural(W.list.length, 'упражнение', 'упражнения', 'упражнений')}</span><span>≈ <b id="est">${estimateMin(key, level)}</b> мин</span></div>
+          <div class="seg" id="seg"><span class="thumb"></span>
+            ${LEVEL_KEYS.map((k) => `<button data-l="${k}">${LEVELS[k]}</button>`).join('')}
+          </div>
+          <p class="seg-hint">На неделе ${wi.cycleWeek} рекомендуем: ${LEVELS[rec].toLowerCase()}</p>
+          <button class="btn" id="start">${ICON.play.replace('currentColor', '#11140a')}Начать тренировку</button>
+        </div>
+      </section>
+
+      <h3 class="section-title">В тренировке</h3>
+      <div class="ex-list" id="list"></div>
+
+      <h3 class="section-title">Дальше в программе</h3>
+      <div class="soon-row">
+        ${ORDER.filter((k) => k !== key).map((k) => `<div class="soon"><b>Тренировка ${k}</b>${esc(PROGRAM[k].title)}${PROGRAM[k].soon ? ' · скоро' : ''}</div>`).join('')}
+      </div>
+    </main>`);
+
+    const heroEx = EX[W.list.find((id) => id !== 'march') || W.list[0]];
+    requestAnimationFrame(() => mountFigure(s.querySelector('#heroFig'), heroEx, {}, true));
+
+    const seg = s.querySelector('#seg');
+    const setSeg = (lv) => {
+      seg.querySelector('.thumb').style.transform = `translateX(${LEVEL_KEYS.indexOf(lv) * 100}%)`;
+      seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.l === lv));
+      s.querySelector('#est').textContent = estimateMin(key, lv);
+      fillList(lv);
+    };
+    seg.querySelectorAll('button').forEach((b) => (b.onclick = () => {
+      p.level = b.dataset.l === rec ? null : b.dataset.l; save(); setSeg(b.dataset.l);
+    }));
+    const list = s.querySelector('#list');
+    function fillList(lv) {
+      figures.filter((f) => f.container.closest('#list')).forEach((f) => f.destroy());
+      figures = figures.filter((f) => !f.container.closest('#list'));
+      list.innerHTML = '';
+      W.list.forEach((id) => list.appendChild(exRow(EX[id], lv)));
+    }
+    setSeg(level);
+    s.querySelector('#start').onclick = () => startWorkout(key, currentLevel(p));
+    s.querySelector('#who').onclick = () => { tab = 'profile'; render(); };
+    return s;
+  }
+
+  function exRow(ex, level) {
+    const r = h(`<button class="ex-row">
+      <div class="ex-thumb"></div>
+      <div><h3>${esc(ex.name)}</h3><p>${esc(ex.short)}</p></div>
+      <span class="dose">${doseText(ex, level)}</span></button>`);
+    requestAnimationFrame(() => mountFigure(r.querySelector('.ex-thumb'), ex, {}, false));
+    r.onclick = () => openExercise(ex, level);
+    return r;
+  }
+
+  /* ---------- библиотека ---------- */
+  function libraryScreen() {
+    const lv = currentLevel(prof());
+    const s = h(`<main class="screen">
+      <div class="topbar"><div class="brand"><span class="brand-dot"></span>Упражнения</div></div>
+      <p class="sub">Нажмите на упражнение, чтобы посмотреть технику в движении.</p>
+      <div id="groups"></div></main>`);
+    const g = s.querySelector('#groups');
+    ORDER.forEach((k) => {
+      g.appendChild(h(`<h3 class="section-title">Тренировка ${k} · ${esc(PROGRAM[k].title)}</h3>`));
+      if (PROGRAM[k].soon) { g.appendChild(h('<div class="soon">Появится в полной версии</div>')); return; }
+      const list = h('<div class="ex-list"></div>');
+      PROGRAM[k].list.forEach((id) => list.appendChild(exRow(EX[id], lv)));
+      g.appendChild(list);
+    });
+    return s;
+  }
+
+  /* ---------- лист «как делать» ---------- */
+  function openExercise(ex, level, onClose) {
+    const back = h('<div class="sheet-back"></div>');
+    const sh = h(`<div class="sheet" role="dialog" aria-label="${esc(ex.name)}">
+      <div class="grabber"></div>
+      <div class="sheet-figure" id="sf">
+        <div class="speed"><button data-s="0.5">0.5×</button><button data-s="1" class="on">1×</button></div>
+      </div>
+      <h2>${esc(ex.name)}</h2>
+      <div class="meta"><span>${esc(ex.equip)}</span><span><b>${doseText(ex, level)}</b></span>${ex.perSide ? '<span>на каждую сторону</span>' : ''}</div>
+      <ol class="steps">${ex.cues.map((c) => `<li>${esc(c)}</li>`).join('')}</ol>
+      <h3 class="section-title">Частые ошибки</h3>
+      <div class="mistakes">${ex.mistakes.map((m) => `<span>${esc(m)}</span>`).join('')}</div>
+      <div style="height:18px"></div>
+      <button class="btn ghost" id="ok">Понятно</button></div>`);
+    document.body.append(back, sh);
+    const f = new Figure(sh.querySelector('#sf'), ex, { female: prof().preset === 1 });
+    f.play();
+    sh.querySelectorAll('.speed button').forEach((b) => (b.onclick = () => {
+      sh.querySelectorAll('.speed button').forEach((x) => x.classList.toggle('on', x === b));
+      f.setSpeed(+b.dataset.s);
+    }));
+    const close = () => {
+      sh.classList.add('closing'); back.classList.add('closing');
+      setTimeout(() => { f.destroy(); sh.remove(); back.remove(); if (onClose) onClose(); }, 280);
+    };
+    back.onclick = close; sh.querySelector('#ok').onclick = close;
+    let y0 = null;
+    sh.addEventListener('touchstart', (e) => { if (sh.scrollTop <= 0) y0 = e.touches[0].clientY; }, { passive: true });
+    sh.addEventListener('touchend', (e) => { if (y0 != null && e.changedTouches[0].clientY - y0 > 90) close(); y0 = null; });
+  }
+
+  /* ---------- плеер тренировки ---------- */
+  let P = null;
+
+  function startWorkout(key, level) {
+    audioUnlock();
+    const p = prof();
+    const items = PROGRAM[key].list.map((id) => {
+      const ex = EX[id];
+      const [sets, target, rest] = schemeFor(ex, level);
+      return { ex, sets, target, rest, status: 'todo', full: true, setsDone: 0 };
+    });
+    P = { key, level, items, i: 0, set: 1, side: 1, rep: 0, phase: 'ready', paused: false, started: Date.now(), timer: null, deadline: 0, remain: 0, fig: null, el: null };
+    keepAwake(true);
+    buildPlayer();
+    gotoReady(0, 10);
+  }
+
+  function buildPlayer() {
+    const el = h(`<div class="player">
+      <div class="p-top">
+        <button class="icon-btn" id="pClose" aria-label="Закрыть">${ICON.close}</button>
+        <div class="p-progress" id="pProg">${P.items.map(() => '<i></i>').join('')}</div>
+      </div>
+      <div class="p-stage">
+        <div class="p-figure" id="pFig">
+          <button class="icon-btn help" id="pHelp" aria-label="Как делать">${ICON.help}</button>
+          <span class="p-phase" id="pPhase"></span>
+        </div>
+        <div class="p-name" id="pName"></div>
+        <div class="p-sub" id="pSub"></div>
+        <div class="p-counter">
+          <div class="ring" id="pRing">
+            <svg viewBox="0 0 108 108"><circle class="bg" cx="54" cy="54" r="46"/><circle class="fg" id="pArc" cx="54" cy="54" r="46" stroke-dasharray="289" stroke-dashoffset="289"/></svg>
+            <div class="val"><div><b id="pVal">0</b><small id="pUnit"></small></div></div>
+          </div>
+          <div class="p-side">
+            <div class="weight" id="pW"><button id="wMinus" aria-label="Меньше">−</button><span id="wVal"></span><button id="wPlus" aria-label="Больше">+</button></div>
+            <div class="p-note" id="pNote"></div>
+          </div>
+        </div>
+      </div>
+      <div class="p-controls">
+        <button class="icon-btn" id="pPrev" aria-label="Назад">${ICON.prev}</button>
+        <button class="btn" id="pMain"></button>
+        <button class="icon-btn" id="pNext" aria-label="Пропустить">${ICON.next}</button>
+      </div>
+      <div class="p-extra" id="pExtra"></div>
+    </div>`);
+    document.body.appendChild(el);
+    P.el = el;
+    const $ = (id) => el.querySelector('#' + id);
+    $('pClose').onclick = confirmExit;
+    $('pHelp').onclick = () => {
+      const was = P.paused; setPaused(true);
+      openExercise(P.items[P.i].ex, P.level, () => { if (!was) setPaused(false); });
+    };
+    $('pPrev').onclick = () => { if (P.i > 0) { P.items[P.i].status = P.items[P.i].status === 'done' ? 'done' : 'todo'; gotoReady(P.i - 1, 15); } };
+    $('pNext').onclick = () => { const it = P.items[P.i]; if (it.status !== 'done') it.status = 'skip'; advance(); };
+    $('wMinus').onclick = () => changeKg(-1);
+    $('wPlus').onclick = () => changeKg(1);
+  }
+
+  const q = (id) => P.el.querySelector('#' + id);
+
+  function setFigure(ex) {
+    if (P.fig && P.fig.ex === ex) return;
+    if (P.fig) P.fig.destroy();
+    P.fig = new Figure(q('pFig'), ex, { female: prof().preset === 1 });
+    P.fig.svg.style.animation = 'screenIn .4s var(--ease) both';
+  }
+
+  function updateProgress() {
+    q('pProg').querySelectorAll('i').forEach((b, k) => {
+      const it = P.items[k];
+      b.className = it.status === 'done' ? 'done' : it.status === 'skip' ? 'skip' : k === P.i ? 'cur' : '';
+      if (k === P.i && it.status !== 'done') b.style.setProperty('--p', (it.setsDone / it.sets).toFixed(2));
+    });
+  }
+
+  function setRing(frac, val, unit, rest) {
+    q('pArc').style.strokeDashoffset = (289 * (1 - Math.max(0, Math.min(1, frac)))).toFixed(1);
+    q('pRing').classList.toggle('rest', !!rest);
+    const v = q('pVal');
+    if (v.textContent !== String(val)) { v.textContent = val; v.classList.remove('bump'); void v.offsetWidth; v.classList.add('bump'); }
+    q('pUnit').textContent = unit;
+  }
+
+  function weightUI() {
+    const it = P.items[P.i], p = prof(), kg = kgFor(p, it.ex);
+    q('pW').style.display = kg == null ? 'none' : '';
+    if (kg != null) q('wVal').innerHTML = `${kg} <small>кг${it.ex.pair ? ' × 2' : ''}</small>`;
+  }
+  function changeKg(dir) {
+    const it = P.items[P.i], p = prof();
+    let kg = kgFor(p, it.ex);
+    kg = Math.max(0, +(kg + dir * kgStep(dir > 0 ? kg : kg - 0.01)).toFixed(1));
+    p.weights[it.ex.id] = kg; p.streak[it.ex.id] = 0; save();
+    weightUI(); renderNote();
+  }
+  function renderNote() {
+    const it = P.items[P.i], p = prof();
+    let t = '';
+    if (P.phase === 'ready' && (p.streak[it.ex.id] || 0) >= 2 && kgFor(p, it.ex) != null) t = 'Последние разы всё получилось. Можно добавить немного веса.';
+    else if (P.phase === 'work' && it.ex.type === 'reps') t = 'Двигайтесь в темпе фигурки. Счёт идёт сам.';
+    else if (P.phase === 'work') t = 'Держите положение до конца отсчёта.';
+    else if (P.phase === 'rest') t = 'Подышите, выпейте воды.';
+    else if (P.phase === 'switch') t = 'Поменяйте сторону.';
+    q('pNote').textContent = t;
+  }
+
+  function subText() {
+    const it = P.items[P.i];
+    const parts = [];
+    if (it.sets > 1) parts.push(`${P.phase === 'rest' ? 'Далее: подход' : 'Подход'} <b>${Math.min(P.set, it.sets)}</b> из ${it.sets}`);
+    parts.push(it.ex.type === 'time' ? `<b>${it.target >= 60 ? fmtTime(it.target) : it.target + ' с'}</b>` : `<b>${it.target}</b> ${plural(it.target, 'повтор', 'повтора', 'повторов')}`);
+    if (it.ex.perSide) parts.push(P.side === 1 ? 'правая сторона' : 'левая сторона');
+    return parts.map((x) => `<span>${x}</span>`).join('');
+  }
+
+  function stopTimer() { clearInterval(P.timer); P.timer = null; }
+  function runTimer(sec, onTick, onEnd) {
+    stopTimer();
+    P.remain = sec; P.deadline = performance.now() + sec * 1000; P.onTick = onTick; P.onEnd = onEnd; P.lastWhole = Math.ceil(sec);
+    const step = () => {
+      if (P.paused) return;
+      const left = (P.deadline - performance.now()) / 1000;
+      P.remain = left;
+      const whole = Math.ceil(left);
+      if (whole !== P.lastWhole) {
+        P.lastWhole = whole;
+        if (whole <= 3 && whole > 0) { beep(660, 0.08); }
+      }
+      onTick(left);
+      if (left <= 0) { stopTimer(); onEnd(); }
+    };
+    P.timer = setInterval(step, 100);
+    step();
+  }
+
+  function setPaused(on) {
+    if (!P) return;
+    P.paused = on;
+    if (on) { if (P.fig) P.fig.pause(); }
+    else {
+      P.deadline = performance.now() + P.remain * 1000;
+      if (P.fig && (P.phase === 'work' || P.phase === 'ready')) P.fig.play();
+    }
+    mainButton();
+  }
+
+  function mainButton() {
+    const b = q('pMain'), ex = q('pExtra');
+    ex.innerHTML = '';
+    if (P.paused) { b.innerHTML = ICON.play.replace('currentColor', '#11140a') + 'Продолжить'; b.onclick = () => setPaused(false); return; }
+    if (P.phase === 'ready') {
+      b.textContent = 'Начать сейчас'; b.onclick = () => startWork();
+      ex.appendChild(btnSmall('Как делать', () => q('pHelp').click()));
+    } else if (P.phase === 'work') {
+      const it = P.items[P.i];
+      if (it.ex.type === 'reps') { b.innerHTML = ICON.check + 'Подход выполнен'; b.onclick = () => endWork(true); }
+      else { b.textContent = 'Завершить подход'; b.onclick = () => endWork(true); }
+      ex.appendChild(btnSmall('Пауза', () => setPaused(true)));
+    } else if (P.phase === 'rest') {
+      b.textContent = 'Пропустить отдых'; b.onclick = () => { stopTimer(); P.onEnd(); };
+      ex.appendChild(btnSmall('+15 секунд', () => { P.deadline += 15000; P.restTotal += 15; }));
+    } else if (P.phase === 'switch') {
+      b.textContent = 'Готов'; b.onclick = () => { stopTimer(); P.onEnd(); };
+    }
+  }
+  const btnSmall = (t, fn) => { const x = h(`<button class="btn ghost small">${t}</button>`); x.onclick = fn; return x; };
+
+  function phaseLabel(text, rest) { const e = q('pPhase'); e.textContent = text; e.classList.toggle('rest', !!rest); }
+
+  /* Подготовка к упражнению */
+  function gotoReady(i, sec) {
+    stopTimer();
+    P.i = i; P.set = 1; P.side = 1; P.rep = 0; P.phase = 'ready'; P.paused = false;
+    const it = P.items[i];
+    it.setsDone = it.status === 'done' ? it.sets : 0;
+    if (it.status !== 'done') it.status = 'todo';
+    setFigure(it.ex); P.fig.onCycle = null; P.fig.restart(); P.fig.play();
+    q('pName').textContent = it.ex.name;
+    q('pSub').innerHTML = subText();
+    phaseLabel(i === 0 ? 'Приготовьтесь' : 'Далее');
+    weightUI(); renderNote(); updateProgress(); mainButton();
+    const kg = kgFor(prof(), it.ex);
+    say(`${i === 0 ? '' : 'Далее. '}${it.ex.name}. ${it.sets > 1 ? it.sets + ' ' + plural(it.sets, 'подход', 'подхода', 'подходов') + '. ' : ''}${kg ? kg + ' килограмм.' : ''}`);
+    runTimer(sec, (left) => setRing(left / sec, Math.ceil(left), 'сек'), () => startWork());
+  }
+
+  /* Работа: повторы считаются по циклу анимации, время — таймером */
+  function startWork() {
+    stopTimer();
+    const it = P.items[P.i];
+    P.phase = 'work'; P.rep = 0; P.paused = false;
+    phaseLabel(it.ex.perSide ? (P.side === 1 ? 'Правая сторона' : 'Левая сторона') : 'Работаем');
+    q('pSub').innerHTML = subText(); renderNote(); mainButton();
+    beep(990, 0.18); buzz(40);
+    P.fig.restart(); P.fig.play();
+    if (it.ex.type === 'reps') {
+      setRing(0, 0, 'из ' + it.target);
+      P.fig.onCycle = () => {
+        if (P.phase !== 'work') return;
+        P.rep++;
+        setRing(P.rep / it.target, P.rep, 'из ' + it.target);
+        beep(880, 0.07); buzz(15);
+        if (S.settings.countVoice) say(String(P.rep));
+        if (P.rep >= it.target) endWork(false);
+      };
+    } else {
+      P.fig.onCycle = null;
+      const T = it.target;
+      runTimer(T, (left) => setRing(1 - left / T, Math.ceil(left), 'сек'), () => endWork(false));
+    }
+  }
+
+  function endWork(early) {
+    stopTimer();
+    const it = P.items[P.i];
+    P.fig.onCycle = null;
+    if (early && it.ex.type === 'reps' && P.rep < it.target) it.full = false;
+    beep(1180, 0.22); buzz([30, 60, 30]);
+    if (it.ex.perSide && P.side === 1) {
+      P.side = 2; P.phase = 'switch'; P.fig.pause();
+      phaseLabel('Смена стороны', true); renderNote(); mainButton();
+      say('Смена стороны');
+      runTimer(5, (left) => setRing(left / 5, Math.ceil(left), 'сек', true), () => startWork());
+      return;
+    }
+    it.setsDone = P.set; updateProgress();
+    if (P.set < it.sets) {
+      P.set++; P.side = 1;
+      rest(it.rest, () => startWork());
+    } else {
+      it.status = 'done';
+      const p = prof();
+      if (it.ex.type === 'reps') { p.streak[it.ex.id] = it.full ? (p.streak[it.ex.id] || 0) + 1 : 0; save(); }
+      advance();
+    }
+  }
+
+  function rest(sec, then) {
+    P.phase = 'rest'; P.fig.pause(); P.restTotal = sec;
+    phaseLabel('Отдых', true);
+    q('pSub').innerHTML = subText(); renderNote(); mainButton();
+    say(`Отдых ${sec} секунд`);
+    runTimer(sec, (left) => setRing(left / P.restTotal, Math.ceil(left), 'отдых', true), then);
+  }
+
+  function advance() {
+    stopTimer();
+    const next = P.items.findIndex((it, k) => k > P.i && it.status === 'todo');
+    if (next === -1) return finish();
+    const restSec = Math.max(15, P.items[P.i].rest || 15);
+    gotoReady(next, restSec);
+  }
+
+  function confirmExit() {
+    setPaused(true);
+    const back = h('<div class="sheet-back"></div>');
+    const sh = h(`<div class="sheet"><div class="grabber"></div>
+      <h2>Закончить тренировку?</h2><p class="sub" style="margin:6px 0 18px">Выполненные упражнения сохранятся в истории.</p>
+      <div style="display:grid;gap:10px"><button class="btn" id="c1">Продолжить тренировку</button>
+      <button class="btn ghost" id="c2">Сохранить и выйти</button>
+      <button class="btn ghost" id="c3">Выйти без сохранения</button></div></div>`);
+    document.body.append(back, sh);
+    const close = () => { sh.remove(); back.remove(); };
+    back.onclick = sh.querySelector('#c1').onclick = () => { close(); setPaused(false); };
+    sh.querySelector('#c2').onclick = () => { close(); finish(); };
+    sh.querySelector('#c3').onclick = () => { close(); teardown(); render(); };
+  }
+
+  function teardown() {
+    stopTimer();
+    if (P.fig) P.fig.destroy();
+    P.el.remove(); keepAwake(false);
+    try { speechSynthesis.cancel(); } catch (e) { /* */ }
+    P = null;
+  }
+
+  /* ---------- финал ---------- */
+  function finish() {
+    stopTimer();
+    const done = P.items.filter((x) => x.status === 'done').length;
+    const sets = P.items.reduce((a, x) => a + x.setsDone, 0);
+    const dur = Math.round((Date.now() - P.started) / 1000);
+    const entry = { date: new Date().toISOString(), w: P.key, level: P.level, dur, done, total: P.items.length, sets, feel: null };
+    const p = prof();
+    teardown();
+    say('Тренировка завершена. Отличная работа!');
+    const s = h(`<div class="player"><div class="finish">
+      <div class="medal">${ICON.check}</div>
+      <h1 class="hello">Готово!</h1>
+      <p class="sub">Тренировка ${entry.w} · ${LEVELS[entry.level].toLowerCase()}</p>
+      <div class="stats">
+        <div class="stat"><b>${fmtTime(dur)}</b><span>время</span></div>
+        <div class="stat"><b>${done}/${entry.total}</b><span>упражнений</span></div>
+        <div class="stat"><b>${sets}</b><span>подходов</span></div>
+      </div>
+      <p class="sub">Как ощущения?</p>
+      <div class="feel">${['Легко', 'Нормально', 'Тяжело'].map((t, k) => `<button data-f="${k}">${t}</button>`).join('')}</div>
+      <p class="p-note" id="advice" style="min-height:20px;margin-bottom:12px"></p>
+      <button class="btn" id="saveBtn">Сохранить</button></div></div>`);
+    document.body.appendChild(s);
+    confetti();
+    s.querySelectorAll('.feel button').forEach((b) => (b.onclick = () => {
+      s.querySelectorAll('.feel button').forEach((x) => x.classList.toggle('on', x === b));
+      entry.feel = +b.dataset.f;
+      s.querySelector('#advice').textContent = entry.feel === 0 ? 'В следующий раз можно выбрать уровень посложнее или добавить вес.'
+        : entry.feel === 2 ? 'Если так будет и дальше, попробуйте уровень полегче.' : 'Отлично, так и держим.';
+    }));
+    s.querySelector('#saveBtn').onclick = () => {
+      if (done > 0) { p.history.unshift(entry); save(); }
+      s.remove(); tab = 'home'; render();
+    };
+  }
+
+  function confetti() {
+    const c = h('<div class="confetti"></div>');
+    const colors = ['#d4ff3a', '#3ee6c4', '#ff7a59', '#eef1f7'];
+    for (let i = 0; i < 60; i++) {
+      const b = document.createElement('i');
+      b.style.left = Math.random() * 100 + '%';
+      b.style.background = colors[i % colors.length];
+      b.style.animationDuration = 1.6 + Math.random() * 1.6 + 's';
+      b.style.animationDelay = Math.random() * 0.4 + 's';
+      c.appendChild(b);
+    }
+    document.body.appendChild(c);
+    setTimeout(() => c.remove(), 3800);
+  }
+
+  /* ---------- профиль ---------- */
+  function profileScreen() {
+    const p = prof();
+    const hist = p.history.slice(0, 30).map((e) => {
+      const d = new Date(e.date);
+      const feel = e.feel == null ? '' : ' · ' + ['легко', 'нормально', 'тяжело'][e.feel];
+      return `<div class="row"><div class="l"><b>Тренировка ${e.w}</b><small>${d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })} · ${fmtTime(e.dur)} · ${LEVELS[e.level].toLowerCase()}${feel}</small></div><span class="dose">${e.done}/${e.total}</span></div>`;
+    }).join('');
+    const s = h(`<main class="screen">
+      <div class="topbar"><div class="brand"><span class="brand-dot"></span>Профиль</div></div>
+      <div class="profiles">${Object.values(S.profiles).map((x) => `
+        <button class="profile ${x.id === S.active ? 'on' : ''}" data-id="${x.id}">
+          <span class="avatar" style="${x.preset ? 'background:#ff7a59;color:#2a0f08' : ''}">${esc(initial(x.name))}</span>
+          <b>${esc(x.name)}</b><small>${x.history.length} ${plural(x.history.length, 'тренировка', 'тренировки', 'тренировок')}</small></button>`).join('')}
+      </div>
+
+      <h3 class="section-title">Данные профиля</h3>
+      <div class="card">
+        <div class="field"><label>Имя</label><input id="fName" value="${esc(p.name)}" maxlength="20"></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+          <div class="field"><label>Рост, см</label><input id="fH" inputmode="numeric" value="${esc(p.height)}"></div>
+          <div class="field"><label>Вес, кг</label><input id="fW" inputmode="decimal" value="${esc(p.bodyweight)}"></div>
+        </div>
+        <div class="field" style="margin:0"><label>Стартовые веса и фигурка</label>
+          <div class="seg" id="preset" style="grid-template-columns:1fr 1fr;margin:0"><span class="thumb" style="width:calc((100% - 8px)/2)"></span>
+          <button data-p="0">Стандартные</button><button data-p="1">Облегчённые</button></div></div>
+      </div>
+
+      <h3 class="section-title">Звук и подсказки</h3>
+      <div class="list">
+        ${toggleRow('beep', 'Звуковые сигналы', 'Счёт повторов и конец отдыха')}
+        ${toggleRow('voice', 'Голосовые подсказки', 'Название упражнения и отдых')}
+        ${toggleRow('countVoice', 'Считать вслух', 'Голос называет каждый повтор')}
+        ${toggleRow('vibrate', 'Вибрация', 'На Android')}
+      </div>
+
+      <h3 class="section-title">История</h3>
+      <div class="list">${hist || '<div class="empty">Здесь появятся ваши тренировки</div>'}</div>
+
+      <h3 class="section-title">Данные</h3>
+      <div class="list">
+        <button class="btn ghost small" id="exp">Сохранить копию данных</button>
+        <label class="btn ghost small" style="cursor:pointer">Восстановить из файла<input type="file" id="imp" accept="application/json" hidden></label>
+      </div>
+      <p class="p-note" style="margin-top:14px;text-align:center">Данные хранятся только на этом телефоне.</p>
+    </main>`);
+
+    s.querySelectorAll('.profile').forEach((b) => (b.onclick = () => { S.active = b.dataset.id; save(); render(); }));
+    const bind = (id, key) => (s.querySelector(id).onchange = (e) => { p[key] = e.target.value.trim() || (key === 'name' ? p.name : ''); save(); if (key === 'name') render(); });
+    bind('#fName', 'name'); bind('#fH', 'height'); bind('#fW', 'bodyweight');
+    const ps = s.querySelector('#preset');
+    const setP = (v) => { ps.querySelector('.thumb').style.transform = `translateX(${v * 100}%)`; ps.querySelectorAll('button').forEach((b) => b.classList.toggle('on', +b.dataset.p === v)); };
+    setP(p.preset);
+    ps.querySelectorAll('button').forEach((b) => (b.onclick = () => { p.preset = +b.dataset.p; save(); setP(p.preset); }));
+    s.querySelectorAll('[data-set]').forEach((b) => (b.onclick = () => {
+      const k = b.dataset.set; S.settings[k] = !S.settings[k]; save();
+      b.querySelector('.switch').classList.toggle('on', S.settings[k]);
+      if (k === 'voice' && S.settings[k]) say('Голосовые подсказки включены', true);
+    }));
+    s.querySelector('#exp').onclick = () => {
+      const blob = new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = 'pickle-gym-' + new Date().toISOString().slice(0, 10) + '.json';
+      a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    };
+    s.querySelector('#imp').onchange = (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      f.text().then((t) => {
+        const d = JSON.parse(t);
+        if (!d.profiles || !d.settings) throw new Error('bad');
+        S = d; save(); toast('Данные восстановлены'); render();
+      }).catch(() => toast('Не удалось прочитать файл'));
+    };
+    return s;
+  }
+  function toggleRow(k, title, sub) {
+    return `<button class="row" data-set="${k}" style="text-align:left"><div class="l"><b>${title}</b><small>${sub}</small></div><span class="switch ${S.settings[k] ? 'on' : ''}"></span></button>`;
+  }
+
+  function toast(text, action, fn) {
+    document.querySelectorAll('.toast').forEach((t) => t.remove());
+    const t = h(`<div class="toast"><span>${esc(text)}</span>${action ? `<button>${esc(action)}</button>` : ''}</div>`);
+    if (action) t.querySelector('button').onclick = fn;
+    document.body.appendChild(t);
+    if (!action) setTimeout(() => t.remove(), 2600);
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && P) keepAwake(true);
+  });
+
+  /* ---------- PWA: офлайн и обновления ---------- */
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    navigator.serviceWorker.register('sw.js').then((reg) => {
+      const ask = (w) => toast('Доступна новая версия', 'Обновить', () => w.postMessage('skip'));
+      if (reg.waiting && navigator.serviceWorker.controller) ask(reg.waiting);
+      reg.addEventListener('updatefound', () => {
+        const w = reg.installing;
+        w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) ask(w); });
+      });
+    }).catch(() => {});
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded) { reloaded = true; location.reload(); } });
+  }
+
+  /* Первый запуск: имена профилей */
+  function onboarding() {
+    const back = h('<div class="sheet-back"></div>');
+    const sh = h(`<div class="sheet"><div class="grabber"></div>
+      <h2>Добро пожаловать!</h2>
+      <p class="sub" style="margin:6px 0 18px">В приложении два профиля, у каждого свой прогресс и веса. Как вас зовут?</p>
+      <div class="field"><label>Профиль 1</label><input id="n1" placeholder="Ваше имя" maxlength="20"></div>
+      <div class="field"><label>Профиль 2</label><input id="n2" placeholder="Имя партнёра" maxlength="20"></div>
+      <div style="height:6px"></div><button class="btn" id="go">Поехали</button></div>`);
+    document.body.append(back, sh);
+    sh.querySelector('#go').onclick = () => {
+      S.profiles.p1.name = sh.querySelector('#n1').value.trim() || 'Профиль 1';
+      S.profiles.p2.name = sh.querySelector('#n2').value.trim() || 'Профиль 2';
+      save(); sh.classList.add('closing'); back.classList.add('closing');
+      setTimeout(() => { sh.remove(); back.remove(); render(); }, 280);
+    };
+  }
+
+  window.PG.app = { render, state: () => S, startWorkout };
+  render();
+  if (!S.profiles.p1.name) onboarding();
+})();
