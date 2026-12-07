@@ -69,7 +69,11 @@ h1, h2, h3, p { margin: 0; }
 .week i { display: block; border-radius: 3px; background: var(--surface-3); transition: background 0.4s; }
 .week i.on { background: var(--lime); }
 .week.current i:not(.on) { background: #39415a; }
-.week-meta { display: flex; justify-content: space-between; margin-top: 10px; font-size: 13px; color: var(--muted); }
+.weeks-card { display: block; width: 100%; text-align: left; margin-top: 14px; padding: 12px 14px 14px; border-radius: 18px; background: var(--surface); border: 1px solid var(--line); }
+.weeks-card .weeks { margin-top: 10px; }
+.week-meta { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); }
+.week-meta b { color: var(--text); }
+.warn { font-size: 13px; color: #ffd9a8; background: rgba(255, 170, 70, 0.1); border-radius: 12px; padding: 10px 12px; margin: -4px 0 14px; }
 
 /* главная карточка тренировки */
 .hero { margin-top: 18px; padding: 0; overflow: hidden; position: relative; }

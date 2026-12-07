@@ -1,5 +1,5 @@
 /* Pickle Gym service worker: офлайн-кэш. При каждом выпуске меняйте VERSION. */
-const VERSION = 'pg-v0.2.0';
+const VERSION = 'pg-v0.3.0';
 const ASSETS = [
   './', 'index.html', 'manifest.webmanifest', 'css/styles.css',
   'js/figure.js', 'js/exercises.js', 'js/app.js',

@@ -162,8 +162,11 @@
         <button class="chip" id="who"><span class="avatar">${esc(initial(p.name || 'Я'))}</span>${esc(p.name || 'Профиль')}</button>
       </div>
       <h1 class="hello">${hello}${p.name ? ', ' + esc(p.name) : ''}!</h1>
-      <p class="sub">Неделя ${wi.cycleWeek} из 8 · ${wi.inWeek} из 3 тренировок на этой неделе</p>
-      <div class="weeks">${weeks}</div>
+      <p class="sub">${lastText(p)}</p>
+      <button class="weeks-card" id="how">
+        <div class="week-meta"><span>Неделя программы <b>${wi.cycleWeek}</b> из 8</span><span>${wi.inWeek} из 3 тренировок ⓘ</span></div>
+        <div class="weeks">${weeks}</div>
+      </button>
 
       <section class="card hero">
         <div class="hero-figure" id="heroFig"></div>
@@ -175,6 +178,7 @@
             ${LEVEL_KEYS.map((k) => `<button data-l="${k}">${LEVELS[k]}</button>`).join('')}
           </div>
           <p class="seg-hint">На неделе ${wi.cycleWeek} рекомендуем: ${LEVELS[rec].toLowerCase()}</p>
+          ${restWarning(p)}
           <button class="btn" id="start">${ICON.play.replace('currentColor', '#11140a')}Начать тренировку</button>
         </div>
       </section>
@@ -211,7 +215,51 @@
     setSeg(level);
     s.querySelector('#start').onclick = () => startWorkout(key, currentLevel(p));
     s.querySelector('#who').onclick = () => { tab = 'profile'; render(); };
+    s.querySelector('#how').onclick = howItWorks;
     return s;
+  }
+
+  function daysSince(p) {
+    if (!p.history.length) return null;
+    const d0 = new Date(p.history[0].date); d0.setHours(0, 0, 0, 0);
+    const d1 = new Date(); d1.setHours(0, 0, 0, 0);
+    return Math.round((d1 - d0) / 86400000);
+  }
+  function lastText(p) {
+    const d = daysSince(p);
+    if (d == null) return 'Первая тренировка впереди. Тренируйтесь в любые удобные дни.';
+    if (d === 0) return 'Последняя тренировка: сегодня';
+    if (d === 1) return 'Последняя тренировка: вчера';
+    return `Последняя тренировка: ${d} ${plural(d, 'день', 'дня', 'дней')} назад`;
+  }
+  function restWarning(p) {
+    const d = daysSince(p);
+    if (d == null || d > 1) return '';
+    const t = d === 0 ? 'Сегодня силовая уже была.' : 'Вчера была силовая.';
+    return `<p class="warn">${t} Мышцам нужен день на восстановление, лучше сделать 10-минутку для рук или отдохнуть.</p>`;
+  }
+  function howItWorks() {
+    const back = h('<div class="sheet-back"></div>');
+    const sh = h(`<div class="sheet"><div class="grabber"></div>
+      <h2>Как устроена программа</h2>
+      <ol class="steps">
+        <li>Три тренировки A, B и C идут по кругу. Каждая нагружает всё тело, но с разным акцентом.</li>
+        <li>Дни любые. Откройте приложение и нажмите «Начать»: следующая тренировка подставится сама.</li>
+        <li>Оптимально 3 раза в неделю, между силовыми хотя бы день отдыха.</li>
+        <li>«Неделя программы» — это 3 выполненные тренировки, а не календарная неделя. Пропуск ничего не ломает.</li>
+        <li>Через 8 недель цикл начинается заново, с новыми рабочими весами.</li>
+      </ol>
+      <h3 class="section-title">Уровень по неделям</h3>
+      <div class="list">
+        <div class="row"><span>Недели 1–2</span><span class="dose">Легко</span></div>
+        <div class="row"><span>Недели 3–6</span><span class="dose">Нормально</span></div>
+        <div class="row"><span>Неделя 7</span><span class="dose">Сложно</span></div>
+        <div class="row"><span>Неделя 8, разгрузка</span><span class="dose">Легко</span></div>
+      </div>
+      <div style="height:18px"></div><button class="btn ghost" id="ok">Понятно</button></div>`);
+    document.body.append(back, sh);
+    const close = () => { sh.classList.add('closing'); back.classList.add('closing'); setTimeout(() => { sh.remove(); back.remove(); }, 280); };
+    back.onclick = close; sh.querySelector('#ok').onclick = close;
   }
 
   function exRow(ex, level) {
