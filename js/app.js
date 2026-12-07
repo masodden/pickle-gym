@@ -1,6 +1,11 @@
 /* Pickle Gym — интерфейс приложения. */
 (function () {
   'use strict';
+  /* Логотип: пиклбольный мяч с отверстиями (сгенерирован scripts/ball.js). */
+  let ballN = 0;
+  const BALL = '<defs><radialGradient id="pgBall" cx="0.36" cy="0.32" r="0.75"><stop offset="0" stop-color="#f2ffb8"/><stop offset="0.45" stop-color="#d4ff3a"/><stop offset="1" stop-color="#93b31c"/></radialGradient></defs><circle cx="50" cy="50" r="50" fill="url(#pgBall)"/><g fill="#55690c" opacity="0.55"><ellipse cx="40.2" cy="38.3" rx="7.3" ry="7.7" transform="rotate(-130 40.2 38.3)"/><ellipse cx="70.7" cy="48.9" rx="7.0" ry="7.7" transform="rotate(-3 70.7 48.9)"/><ellipse cx="48.2" cy="69.6" rx="7.1" ry="7.7" transform="rotate(95 48.2 69.6)"/><ellipse cx="19.9" cy="61.6" rx="5.8" ry="7.7" transform="rotate(159 19.9 61.6)"/><ellipse cx="14.1" cy="32.9" rx="4.4" ry="7.7" transform="rotate(-155 14.1 32.9)"/><ellipse cx="36.5" cy="12.2" rx="4.3" ry="7.7" transform="rotate(-110 36.5 12.2)"/><ellipse cx="64.8" cy="20.3" rx="5.6" ry="7.7" transform="rotate(-64 64.8 20.3)"/><ellipse cx="93.1" cy="45.7" rx="3.5" ry="7.7" transform="rotate(-6 93.1 45.7)"/><ellipse cx="86.4" cy="68.5" rx="4.2" ry="7.7" transform="rotate(27 86.4 68.5)"/><ellipse cx="69.2" cy="85.6" rx="4.3" ry="7.7" transform="rotate(62 69.2 85.6)"/><ellipse cx="46.2" cy="92.2" rx="3.7" ry="7.7" transform="rotate(95 46.2 92.2)"/><ellipse cx="23.5" cy="86.7" rx="2.8" ry="7.7" transform="rotate(126 23.5 86.7)"/><ellipse cx="7.2" cy="70.6" rx="1.5" ry="7.7" transform="rotate(154 7.2 70.6)"/><ellipse cx="71.3" cy="7.0" rx="1.2" ry="7.7" transform="rotate(-64 71.3 7.0)"/><ellipse cx="87.6" cy="23.2" rx="2.4" ry="7.7" transform="rotate(-36 87.6 23.2)"/></g>';
+  const ballSvg = () => '<svg class="brand-dot" viewBox="0 0 100 100" aria-hidden="true">' + BALL.replace(/pgBall/g, 'pgBall' + ++ballN) + '</svg>';
+
 
   const { EX, PROGRAM, ORDER, schemeFor, planScheme, weekLevel, Figure } = window.PG;
   const mainHist = (p) => p.history.filter((e) => ORDER.includes(e.w));
@@ -184,7 +189,7 @@
 
     const s = h(`<main class="screen">
       <div class="topbar">
-        <div class="brand"><span class="brand-dot"></span>Pickle Gym</div>
+        <div class="brand">${ballSvg()}Pickle Gym</div>
         <button class="chip" id="who"><span class="avatar">${esc(initial(p.name || 'Я'))}</span>${esc(p.name || 'Профиль')}</button>
       </div>
       <h1 class="hello">${hello}${p.name ? ', ' + esc(p.name) : ''}!</h1>
@@ -383,7 +388,7 @@
   function libraryScreen() {
     const lv = currentLevel(prof());
     const s = h(`<main class="screen">
-      <div class="topbar"><div class="brand"><span class="brand-dot"></span>Упражнения</div></div>
+      <div class="topbar"><div class="brand">${ballSvg()}Упражнения</div></div>
       <p class="sub">Нажмите на упражнение, чтобы посмотреть технику в движении.</p>
       <div id="groups"></div></main>`);
     const g = s.querySelector('#groups');
@@ -777,7 +782,7 @@
       return `<div class="row"><div class="l"><b>${PROGRAM[e.w] && PROGRAM[e.w].extra ? esc(PROGRAM[e.w].title) : 'Тренировка ' + e.w}</b><small>${d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })} · ${fmtTime(e.dur)} · ${LEVELS[e.level].toLowerCase()}${feel}</small></div><span class="dose">${e.done}/${e.total}</span></div>`;
     }).join('');
     const s = h(`<main class="screen">
-      <div class="topbar"><div class="brand"><span class="brand-dot"></span>Профиль</div></div>
+      <div class="topbar"><div class="brand">${ballSvg()}Профиль</div></div>
       <div class="profiles">${Object.values(S.profiles).map((x) => `
         <button class="profile ${x.id === S.active ? 'on' : ''}" data-id="${x.id}">
           <span class="avatar" style="${x.preset ? 'background:#ff7a59;color:#2a0f08' : ''}">${esc(initial(x.name))}</span>

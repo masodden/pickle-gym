@@ -43,8 +43,7 @@ h1, h2, h3, p { margin: 0; }
 
 .topbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: 0.2px; }
-.brand-dot { width: 28px; height: 28px; border-radius: 50%; background: var(--lime); box-shadow: 0 0 24px rgba(212, 255, 58, 0.35); position: relative; }
-.brand-dot::after { content: ''; position: absolute; inset: 7px; border-radius: 50%; background: radial-gradient(circle, var(--lime-ink) 1.6px, transparent 2px) 0 0 / 6px 6px; opacity: 0.35; }
+.brand-dot { width: 30px; height: 30px; flex: none; border-radius: 50%; box-shadow: 0 0 24px rgba(212, 255, 58, 0.35); }
 
 .chip {
   display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px;
