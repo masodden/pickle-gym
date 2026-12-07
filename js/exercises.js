@@ -243,10 +243,387 @@
     ],
   };
 
+
+  /* ===================== Тренировка B ===================== */
+
+  EX.armcircles = {
+    name: 'Вращения руками и наклоны',
+    short: 'Разминка плеч и корпуса',
+    equip: 'Без инвентаря',
+    type: 'time', scheme: [1, 60, 0], kg: null, front: true,
+    anchor: { joint: 'hip', at: [200, 200] }, shadowX: 200,
+    focus: [],
+    cues: [
+      'Встаньте прямо, ноги на ширине плеч.',
+      'Большие круги прямыми руками: вперёд, потом назад.',
+      'Добавьте лёгкие наклоны корпуса в стороны.',
+      'Движения плавные, без рывков.',
+    ],
+    mistakes: ['Резкие рывки', 'Задержка дыхания'],
+    frames: [
+      { d: 0.45, p: front_stand({ uaN: 90, faN: 90, uaF: -90, faF: -90 }) },
+      { d: 0.45, p: front_stand({ uaN: 170, faN: 170, uaF: -170, faF: -170 }) },
+      { d: 0.45, p: front_stand({ uaN: 260, faN: 260, uaF: -260, faF: -260, torso: 172 }) },
+      { d: 0.45, p: front_stand({ uaN: 350, faN: 350, uaF: -350, faF: -350, torso: 188 }) },
+    ],
+  };
+  function front_stand(o) {
+    return Object.assign({ thN: 8, shN: 4, thF: -8, shF: -4, ftN: 70, ftF: -70, sftN: 0.6, sftF: 0.6 }, o);
+  }
+
+  EX.splitsquat = {
+    name: 'Болгарский сплит-присед',
+    short: 'Ноги, ягодицы, баланс',
+    equip: 'Гантели, скамья',
+    type: 'reps', scheme: [3, 8, 90], kg: [6, 3], pair: true, perSide: true,
+    anchor: { joint: 'ankleN', at: [230, 286] }, shadowX: 200,
+    props: [{ type: 'bench', x: 92, y: 250, w: 70 }],
+    ik: { F: { at: [140, 244], bend: 1 } },
+    tool: { dbN: true, dbF: true }, focus: ['legs'],
+    cues: [
+      'Встаньте спиной к скамье, носок задней ноги положите на скамью.',
+      'Передняя нога в большом шаге от скамьи.',
+      'Опускайтесь вертикально вниз, пока заднее колено почти не коснётся пола.',
+      'Колено передней ноги смотрит туда же, куда носок.',
+      'Встаньте, толкаясь пяткой передней ноги.',
+    ],
+    mistakes: ['Колено уходит внутрь', 'Слишком короткий шаг', 'Корпус падает вперёд'],
+    frames: [
+      { d: 0.4, hold: true, p: { thN: 22, shN: -10, ftN: 90, ftF: -150, ikF: 1, uaN: 0, faN: 0, uaF: 0, faF: 0 } },
+      { d: 1.6, p: { thN: 22, shN: -10, ftN: 90, ftF: -150, ikF: 1, uaN: 0, faN: 0, uaF: 0, faF: 0 } },
+      { d: 0.3, hold: true, p: { torso: 172, thN: 78, shN: -22, ftN: 90, ftF: -150, ikF: 1, uaN: 2, faN: 0, uaF: 2, faF: 0 } },
+      { d: 1.3, p: { torso: 172, thN: 78, shN: -22, ftN: 90, ftF: -150, ikF: 1, uaN: 2, faN: 0, uaF: 2, faF: 0 } },
+    ],
+  };
+
+  EX.calfraise = {
+    name: 'Подъём на носок одной ногой',
+    short: 'Икры, ахилл',
+    equip: 'Ступенька',
+    type: 'reps', scheme: [3, 12, 45], kg: null, perSide: true,
+    anchor: { joint: 'toeN', at: [224, 262] }, shadowX: 210, ground: 290,
+    props: [{ type: 'step', x: 170, y: 266, w: 58 }, { type: 'post', x: 262, y: 120, px: 266, py: 120 }],
+    focus: ['legs'],
+    cues: [
+      'Встаньте носком одной ноги на край ступеньки, пятка свисает.',
+      'Придерживайтесь рукой за опору для равновесия.',
+      'Медленно опустите пятку ниже ступеньки.',
+      'Поднимитесь на носок как можно выше, задержитесь на секунду.',
+      'Опускайтесь медленно, 3 секунды.',
+    ],
+    mistakes: ['Быстрое опускание', 'Сгибание колена', 'Неполная амплитуда'],
+    frames: [
+      { d: 0.3, hold: true, p: calf({ ftN: 112 }) },
+      { d: 1.0, p: calf({ ftN: 112 }) },
+      { d: 0.8, hold: true, p: calf({ ftN: 42 }) },
+      { d: 2.2, p: calf({ ftN: 42 }) },
+    ],
+  };
+  function calf(o) {
+    return Object.assign({ thF: 14, shF: -75, ftF: 20, uaN: 60, faN: 78, uaF: 8, faF: 4 }, o);
+  }
+
+  EX.inclinepress = {
+    name: 'Жим гантелей на наклонной скамье',
+    short: 'Грудь, передняя дельта, трицепс',
+    equip: 'Гантели, наклонная скамья',
+    type: 'reps', scheme: [3, 10, 90], kg: [10, 4], pair: true,
+    anchor: { joint: 'hip', at: [196, 238] }, shadowX: 190,
+    props: [
+      { type: 'line', x1: 186, y1: 254, x2: 128, y2: 196, w: 12 },
+      { type: 'box', x: 168, y: 250, w: 52 },
+    ],
+    tool: { dbN: true, dbF: true }, focus: ['arms', 'torso'],
+    cues: [
+      'Сядьте на скамью с наклоном 30–45 градусов, лопатки сведены.',
+      'Гантели у плеч, локти под углом примерно 45 градусов к корпусу.',
+      'Выжмите гантели вверх над грудью.',
+      'Медленно опустите до уровня груди.',
+      'Стопы стоят на полу, поясница прижата.',
+    ],
+    mistakes: ['Локти разведены в стороны на 90°', 'Отрыв таза', 'Удар гантелями вверху'],
+    frames: [
+      { d: 0.3, hold: true, p: press({ uaN: -25, faN: 178, uaF: -29, faF: 176 }) },
+      { d: 1.1, p: press({ uaN: -25, faN: 178, uaF: -29, faF: 176 }) },
+      { d: 0.4, hold: true, p: press({ uaN: 165, faN: 172, uaF: 161, faF: 170 }) },
+      { d: 1.8, p: press({ uaN: 165, faN: 172, uaF: 161, faF: 170 }) },
+    ],
+  };
+  function press(o) {
+    return Object.assign({ torso: 225, head: 215, thN: 85, shN: 0, thF: 85, shF: 0 }, o);
+  }
+
+  EX.facepull = {
+    name: 'Тяга каната к лицу',
+    short: 'Задняя дельта, ротаторы, лопатки',
+    equip: 'Блок, канат',
+    type: 'reps', scheme: [3, 15, 60], kg: [10, 5],
+    anchor: { joint: 'ankleN', at: [180, 286] }, shadowX: 190,
+    props: [{ type: 'post', x: 318, y: 60, px: 312, py: 128 }],
+    tool: { cable: { from: [312, 128], hand: 'mid' } }, focus: ['arms'],
+    cues: [
+      'Блок на уровне лица, канат хватом сверху.',
+      'Отойдите на шаг, руки вытянуты вперёд.',
+      'Тяните канат к лицу, разводя концы в стороны.',
+      'Локти высоко, в конце кисти у ушей, лопатки сведены.',
+      'Медленно верните руки вперёд.',
+    ],
+    mistakes: ['Локти опускаются', 'Отклонение корпуса назад', 'Слишком большой вес'],
+    frames: [
+      { d: 0.3, hold: true, p: { torso: 176, thN: 6, shN: -6, thF: -6, shF: 0, uaN: 100, faN: 98, uaF: 98, faF: 96 } },
+      { d: 1.0, p: { torso: 176, thN: 6, shN: -6, thF: -6, shF: 0, uaN: 100, faN: 98, uaF: 98, faF: 96 } },
+      { d: 0.8, hold: true, p: { torso: 178, thN: 6, shN: -6, thF: -6, shF: 0, uaN: -98, faN: 150, uaF: -100, faF: 148 } },
+      { d: 1.6, p: { torso: 178, thN: 6, shN: -6, thF: -6, shF: 0, uaN: -98, faN: 150, uaF: -100, faF: 148 } },
+    ],
+  };
+
+  EX.sideplank = {
+    name: 'Боковая планка',
+    short: 'Косые мышцы, кор',
+    equip: 'Коврик',
+    type: 'time', scheme: [3, 30, 30], kg: null, perSide: true, front: true,
+    levels: { easy: [2, 20, 40], hard: [3, 45, 30] },
+    anchor: { joint: 'elbowF', at: [140, 284] }, shadowX: 200,
+    props: [{ type: 'mat', x: 110, w: 200 }],
+    focus: ['torso'],
+    cues: [
+      'Лягте на бок, локоть точно под плечом.',
+      'Ноги прямые, стопы друг на друге.',
+      'Поднимите таз: тело — прямая линия от головы до пят.',
+      'Верхняя рука на поясе или вверх.',
+      'Держите, дыша ровно.',
+    ],
+    mistakes: ['Таз провисает', 'Плечо уходит к уху', 'Корпус заваливается вперёд'],
+    frames: [
+      { d: 1.6, p: splank({ torso: -102, thN: 78, shN: 78, thF: 78, shF: 78 }) },
+      { d: 1.6, p: splank({ torso: -100, thN: 80, shN: 77, thF: 80, shF: 77 }) },
+    ],
+  };
+  function splank(o) {
+    return Object.assign({ head: -100, uaF: 0, faF: 0, sfaF: 0.3, shdF: 0.3, uaN: 175, faN: 178, ftN: -10, ftF: -10, sftN: 0.5, sftF: 0.5 }, o);
+  }
+
+  EX.revcrunch = {
+    name: 'Обратные скручивания',
+    short: 'Пресс, нижняя часть',
+    equip: 'Коврик или скамья для пресса',
+    type: 'reps', scheme: [3, 12, 45], kg: null,
+    anchor: { joint: 'shoulder', at: [160, 279] }, shadowX: 200,
+    props: [{ type: 'mat', x: 120, w: 170 }],
+    focus: ['torso'],
+    cues: [
+      'Лягте на спину, руки вдоль тела, ноги согнуты под 90°.',
+      'Напрягите пресс, прижмите поясницу.',
+      'Подкрутите таз, подтягивая колени к груди.',
+      'Таз слегка отрывается от пола.',
+      'Медленно вернитесь, не бросая ноги.',
+    ],
+    mistakes: ['Рывок ногами', 'Прогиб в пояснице', 'Упор руками'],
+    frames: [
+      { d: 0.3, hold: true, p: rcr({ torso: -90, thN: 178, shN: 90, thF: 178, shF: 90 }) },
+      { d: 1.0, p: rcr({ torso: -90, thN: 178, shN: 90, thF: 178, shF: 90 }) },
+      { d: 0.5, hold: true, p: rcr({ torso: -76, thN: 220, shN: 140, thF: 220, shF: 140 }) },
+      { d: 1.4, p: rcr({ torso: -76, thN: 220, shN: 140, thF: 220, shF: 140 }) },
+    ],
+  };
+  function rcr(o) {
+    return Object.assign({ head: -90, uaN: 90, faN: 90, hdN: 90, uaF: 90, faF: 90, hdF: 90, ftN: 160, ftF: 160 }, o);
+  }
+
+  EX.extrot = {
+    name: 'Наружная ротация на блоке',
+    short: 'Плечо, вращательная манжета',
+    equip: 'Блок на уровне пояса, полотенце',
+    type: 'reps', scheme: [3, 12, 30], kg: [2.5, 1.25], perSide: true,
+    anchor: { joint: 'ankleN', at: [200, 286] }, shadowX: 200,
+    props: [{ type: 'post', x: 110, y: 120, px: 120, py: 222 }],
+    tool: { cable: { from: [120, 222], hand: 'N' } }, focus: ['arms'],
+    cues: [
+      'Встаньте боком к блоку, рабочая рука дальняя от него.',
+      'Полотенце между локтем и боком, локоть согнут под 90°.',
+      'Поверните предплечье наружу, от живота в сторону.',
+      'Локоть остаётся прижатым к боку.',
+      'Медленно верните назад.',
+    ],
+    mistakes: ['Локоть отходит от корпуса', 'Поворот всем телом', 'Слишком большой вес'],
+    frames: [
+      { d: 0.3, hold: true, p: { uaN: 2, faN: 92, sfaN: 1, uaF: -4, faF: -2 } },
+      { d: 1.0, p: { uaN: 2, faN: 92, sfaN: 1, uaF: -4, faF: -2 } },
+      { d: 0.5, hold: true, p: { uaN: 2, faN: 92, sfaN: 0.25, shdN: 0.4, uaF: -4, faF: -2 } },
+      { d: 1.6, p: { uaN: 2, faN: 92, sfaN: 0.25, shdN: 0.4, uaF: -4, faF: -2 } },
+    ],
+  };
+
+  /* ===================== Тренировка C ===================== */
+
+  EX.stepup = {
+    name: 'Зашагивания на скамью',
+    short: 'Ноги, ягодицы, баланс',
+    equip: 'Гантели, низкая скамья',
+    type: 'reps', scheme: [3, 8, 60], kg: [6, 3], pair: true, perSide: true,
+    anchor: { joint: 'ankleN', at: [222, 252] }, shadowX: 200,
+    props: [{ type: 'step', x: 196, y: 257, w: 70 }],
+    ik: { F: { at: [176, 286], bend: 1 } },
+    tool: { dbN: true, dbF: true }, focus: ['legs'],
+    cues: [
+      'Поставьте одну стопу на скамью целиком.',
+      'Перенесите вес на эту ногу, корпус чуть вперёд.',
+      'Поднимитесь, выпрямив ногу на скамье, вторую подтяните коленом вверх.',
+      'Опуститесь медленно, сначала свободной ногой.',
+      'Толкайтесь ногой на скамье, а не нижней.',
+    ],
+    mistakes: ['Толчок нижней ногой', 'Колено уходит внутрь', 'Слишком высокая скамья'],
+    frames: [
+      { d: 0.3, hold: true, p: { torso: 165, thN: 80, shN: -12, ikF: 1, uaN: 2, faN: 0, uaF: 2, faF: 0 } },
+      { d: 1.3, p: { torso: 165, thN: 80, shN: -12, ikF: 1, uaN: 2, faN: 0, uaF: 2, faF: 0 } },
+      { d: 0.5, hold: true, p: { torso: 180, thN: 0, shN: 0, thF: 80, shF: 0, ikF: 0, uaN: 0, faN: 0, uaF: 0, faF: 0 } },
+      { d: 1.4, p: { torso: 180, thN: 0, shN: 0, thF: 80, shF: 0, ikF: 0, uaN: 0, faN: 0, uaF: 0, faF: 0 } },
+    ],
+  };
+
+  EX.latlunge = {
+    name: 'Боковые выпады',
+    short: 'Ноги, приводящие мышцы, движение в стороны',
+    equip: 'Без инвентаря или гантель',
+    type: 'reps', scheme: [3, 8, 60], kg: null, perSide: true, front: true,
+    anchor: { joint: 'ankleF', at: [150, 286] }, shadowX: 200,
+    ik: { N: { at: [250, 286], bend: 1 } },
+    focus: ['legs'],
+    cues: [
+      'Встаньте в широкую стойку, носки чуть врозь.',
+      'Отведите таз назад и в сторону, сгибая одну ногу.',
+      'Вторая нога прямая, обе стопы на полу.',
+      'Колено над стопой, спина прямая.',
+      'Оттолкнитесь и вернитесь в центр.',
+    ],
+    mistakes: ['Пятка отрывается', 'Колено уходит за носок внутрь', 'Круглая спина'],
+    frames: [
+      { d: 0.3, hold: true, p: lat({ thF: -28, shF: -28, torso: 180 }) },
+      { d: 1.2, p: lat({ thF: -28, shF: -28, torso: 180 }) },
+      { d: 0.4, hold: true, p: lat({ thF: -58, shF: -58, torso: 172 }) },
+      { d: 1.1, p: lat({ thF: -58, shF: -58, torso: 172 }) },
+    ],
+  };
+  function lat(o) {
+    return Object.assign({ ikN: 1, ftN: 70, ftF: -70, sftN: 0.6, sftF: 0.6, uaN: -28, faN: -150, uaF: 28, faF: 150 }, o);
+  }
+
+  EX.seatedrow = {
+    name: 'Тяга нижнего блока сидя',
+    short: 'Середина спины, лопатки',
+    equip: 'Блок',
+    type: 'reps', scheme: [3, 12, 60], kg: [25, 12.5],
+    anchor: { joint: 'hip', at: [170, 262] }, shadowX: 200,
+    props: [{ type: 'box', x: 140, y: 270, w: 50 }, { type: 'post', x: 300, y: 150, px: 296, py: 256 }],
+    tool: { cable: { from: [296, 256], hand: 'mid' } }, focus: ['arms'],
+    cues: [
+      'Сядьте, стопы упираются в платформу, колени слегка согнуты.',
+      'Спина прямая, грудь вперёд.',
+      'Тяните рукоять к животу, сводя лопатки.',
+      'Локти скользят вдоль корпуса.',
+      'Медленно верните руки вперёд, не сутулясь.',
+    ],
+    mistakes: ['Раскачивание корпусом', 'Круглая спина', 'Плечи к ушам'],
+    frames: [
+      { d: 0.3, hold: true, p: row({ torso: 172, uaN: 82, faN: 86, uaF: 80, faF: 84 }) },
+      { d: 1.1, p: row({ torso: 172, uaN: 82, faN: 86, uaF: 80, faF: 84 }) },
+      { d: 0.6, hold: true, p: row({ torso: 182, uaN: -30, faN: 82, uaF: -34, faF: 80 }) },
+      { d: 1.6, p: row({ torso: 182, uaN: -30, faN: 82, uaF: -34, faF: 80 }) },
+    ],
+  };
+  function row(o) {
+    return Object.assign({ head: 180, thN: 82, shN: 72, ftN: 170, thF: 82, shF: 72, ftF: 170 }, o);
+  }
+
+  EX.woodchop = {
+    name: '«Дровосек» сверху вниз',
+    short: 'Кор, ротация корпуса',
+    equip: 'Верхний блок, рукоять',
+    type: 'reps', scheme: [3, 10, 45], kg: [7.5, 5], perSide: true, front: true,
+    anchor: { joint: 'ankleF', at: [160, 286] }, shadowX: 200,
+    ik: { N: { at: [244, 286], bend: 1 } },
+    props: [{ type: 'post', x: 318, y: 70, px: 300, py: 78 }],
+    tool: { cable: { from: [300, 78], hand: 'mid' } }, focus: ['torso'],
+    cues: [
+      'Встаньте боком к блоку, ноги шире плеч.',
+      'Возьмите рукоять двумя руками над плечом со стороны блока.',
+      'Тяните по диагонали вниз к противоположному колену.',
+      'Поворачивайтесь корпусом и бёдрами, руки почти прямые.',
+      'Медленно верните рукоять вверх.',
+    ],
+    mistakes: ['Тяга только руками', 'Круглая спина', 'Слишком быстрый возврат'],
+    frames: [
+      { d: 0.3, hold: true, p: chop({ torso: 172, thF: -16, shF: -16, uaN: 150, faN: 152, uaF: 112, faF: 140 }) },
+      { d: 0.9, p: chop({ torso: 172, thF: -16, shF: -16, uaN: 150, faN: 152, uaF: 112, faF: 140 }) },
+      { d: 0.4, hold: true, p: chop({ torso: 190, thF: -24, shF: -10, uaN: -42, faN: -40, uaF: -16, faF: -40 }) },
+      { d: 1.6, p: chop({ torso: 190, thF: -24, shF: -10, uaN: -42, faN: -40, uaF: -16, faF: -40 }) },
+    ],
+  };
+  function chop(o) {
+    return Object.assign({ ikN: 1, ftN: 70, ftF: -70, sftN: 0.6, sftF: 0.6 }, o);
+  }
+
+  EX.farmer = {
+    name: 'Прогулка фермера',
+    short: 'Хват, предплечья, кор',
+    equip: 'Две тяжёлые гантели',
+    type: 'time', scheme: [3, 30, 60], kg: [14, 8], pair: true,
+    levels: { easy: [2, 30, 75], hard: [4, 40, 45] },
+    anchor: { joint: 'hip', at: [200, 204] }, shadowX: 200,
+    tool: { dbN: true, dbF: true }, focus: ['arms', 'torso'],
+    cues: [
+      'Возьмите тяжёлые гантели в обе руки.',
+      'Плечи опущены и отведены назад, спина прямая.',
+      'Идите короткими уверенными шагами.',
+      'Корпус не раскачивается, гантели не касаются ног.',
+      'Дышите ровно, хват крепкий.',
+    ],
+    mistakes: ['Сутулость', 'Наклон в сторону', 'Слишком широкий шаг'],
+    frames: [
+      { d: 0.45, p: walk({ thN: 22, shN: 2, thF: -18, shF: -14 }) },
+      { d: 0.45, p: walk({ thN: 0, shN: 0, thF: 14, shF: -40 }) },
+      { d: 0.45, p: walk({ thN: -18, shN: -14, thF: 22, shF: 2 }) },
+      { d: 0.45, p: walk({ thN: 14, shN: -40, thF: 0, shF: 0 }) },
+    ],
+  };
+  function walk(o) {
+    return Object.assign({ uaN: 0, faN: 0, uaF: 0, faF: 0, ftN: 90, ftF: 90 }, o);
+  }
+
+  EX.yraise = {
+    name: 'Y-подъёмы лёжа на наклонной',
+    short: 'Нижняя трапеция, лопатки, плечо',
+    equip: 'Лёгкие гантели, наклонная скамья',
+    type: 'reps', scheme: [2, 10, 45], kg: [2, 1], pair: true,
+    anchor: { joint: 'hip', at: [168, 228] }, shadowX: 200,
+    props: [
+      { type: 'line', x1: 178, y1: 244, x2: 230, y2: 192, w: 12 },
+      { type: 'box', x: 150, y: 248, w: 70 },
+    ],
+    tool: { dbN: true, dbF: true }, focus: ['arms'],
+    cues: [
+      'Лягте грудью на наклонную скамью, стопы на полу.',
+      'Руки свисают вниз, большие пальцы смотрят вверх.',
+      'Поднимите прямые руки вперёд-вверх буквой Y.',
+      'Вверху сведите и опустите лопатки.',
+      'Медленно опустите руки.',
+    ],
+    mistakes: ['Подъём плеч к ушам', 'Рывок корпусом', 'Слишком тяжёлые гантели'],
+    frames: [
+      { d: 0.3, hold: true, p: yr({ uaN: 0, faN: 0, uaF: 2, faF: 2 }) },
+      { d: 1.2, p: yr({ uaN: 0, faN: 0, uaF: 2, faF: 2 }) },
+      { d: 0.6, hold: true, p: yr({ uaN: 140, faN: 140, uaF: 136, faF: 136 }) },
+      { d: 1.6, p: yr({ uaN: 140, faN: 140, uaF: 136, faF: 136 }) },
+    ],
+  };
+  function yr(o) {
+    return Object.assign({ torso: 133, head: 130, thN: -22, shN: -16, thF: -26, shF: -18 }, o);
+  }
+
   const PROGRAM = {
     A: { title: 'Ноги и тяга', list: ['march', 'goblet', 'rdl', 'pulldown', 'dbrow', 'bridge', 'pallof', 'wristecc', 'wristiso'] },
-    B: { title: 'Одна нога и жим', list: [], soon: true },
-    C: { title: 'Атлетизм и ротация', list: [], soon: true },
+    B: { title: 'Одна нога и жим', list: ['armcircles', 'splitsquat', 'calfraise', 'inclinepress', 'facepull', 'sideplank', 'revcrunch', 'extrot', 'wristecc'] },
+    C: { title: 'Атлетизм и ротация', list: ['march', 'stepup', 'latlunge', 'seatedrow', 'woodchop', 'farmer', 'yraise', 'wristiso'] },
   };
   const ORDER = ['A', 'B', 'C'];
 

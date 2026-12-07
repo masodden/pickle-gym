@@ -161,7 +161,7 @@
     const p = prof(), wi = weekInfo(p), key = nextWorkout(p), W = PROGRAM[key];
     const level = currentLevel(p), rec = weekLevel(wi.week);
     const hour = new Date().getHours();
-    const hello = hour < 12 ? 'Доброе утро' : hour < 18 ? 'Добрый день' : 'Добрый вечер';
+    const hello = hour < 5 ? 'Доброй ночи' : hour < 12 ? 'Доброе утро' : hour < 18 ? 'Добрый день' : 'Добрый вечер';
     const weeks = Array.from({ length: 8 }, (_, w) => {
       const base = Math.floor((wi.week - 1) / 8) * 8;
       const absW = base + w;
@@ -176,7 +176,8 @@
         <button class="chip" id="who"><span class="avatar">${esc(initial(p.name || 'Я'))}</span>${esc(p.name || 'Профиль')}</button>
       </div>
       <h1 class="hello">${hello}${p.name ? ', ' + esc(p.name) : ''}!</h1>
-      <p class="sub">${lastText(p)}</p>
+      <p class="sub">${esc(motivationLine(p, wi))}</p>
+      ${statsRow(p, wi)}
       <button class="weeks-card" id="how">
         <div class="week-meta"><span>Неделя <b>${wi.cycleWeek}</b> из 8</span><span>На этой неделе: <b>${wi.inWeek}</b> ⓘ</span></div>
         <div class="weeks">${weeks}</div>
@@ -206,7 +207,7 @@
       </div>
     </main>`);
 
-    const heroEx = EX[W.list.find((id) => id !== 'march') || W.list[0]];
+    const heroEx = EX[W.list[1] || W.list[0]];
     requestAnimationFrame(() => mountFigure(s.querySelector('#heroFig'), heroEx, {}, true));
 
     const seg = s.querySelector('#seg');
@@ -231,6 +232,62 @@
     s.querySelector('#who').onclick = () => { tab = 'profile'; render(); };
     s.querySelector('#how').onclick = howItWorks;
     return s;
+  }
+
+  /* ---------- мотивация ---------- */
+  const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+  function weekStreak(p) {
+    const per = {};
+    p.history.forEach((e) => { const k = weekKey(e.date); per[k] = (per[k] || 0) + 1; });
+    const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+    let n = (per[weekKey(d)] || 0) >= 2 ? 1 : 0;
+    for (;;) { d.setDate(d.getDate() - 7); if ((per[weekKey(d)] || 0) >= 2) n++; else break; }
+    return n;
+  }
+  function motivationLine(p, wi) {
+    const d = daysSince(p), name = p.name ? ', ' + p.name : '';
+    if (d == null) return 'Первая тренировка — самый важный шаг. Начнём, когда будете готовы.';
+    if (d >= 7) return `С возвращением${name}! Перерывы случаются, главное — вернуться.`;
+    if (wi.inWeek >= 3) return 'Идеальная неделя: 3 тренировки. Дальше — игра и отдых.';
+    if (wi.inWeek === 2) return 'Норма недели выполнена. Третья тренировка — по самочувствию.';
+    return lastText(p);
+  }
+  function statsRow(p) {
+    if (!p.history.length) return '';
+    const mins = Math.round(p.history.reduce((a, e) => a + (e.dur || 0), 0) / 60);
+    const streak = weekStreak(p);
+    return `<div class="stats home-stats">
+      <div class="stat"><b>${p.history.length}</b><span>${plural(p.history.length, 'тренировка', 'тренировки', 'тренировок')}</span></div>
+      <div class="stat"><b>${streak}</b><span>${plural(streak, 'неделя', 'недели', 'недель')} подряд</span></div>
+      <div class="stat"><b>${mins >= 120 ? Math.round(mins / 60) : mins}</b><span>${mins >= 120 ? 'часов' : 'минут'} в зале</span></div></div>`;
+  }
+  const TIPS = [
+    'Привычка закрепляется в среднем за 2 месяца регулярных занятий, и один пропуск её не ломает.',
+    'Мышцы растут во время отдыха. Сон 7–9 часов сегодня — тоже часть тренировки.',
+    'Крепкие предплечья и плечи — лучшая защита от локтя теннисиста.',
+    'Сильные ноги и ягодицы берегут колени при резких остановках на корте.',
+    'Белок после тренировки помогает восстановлению: мясо, рыба, яйца, творог или тофу.',
+    'Регулярность важнее рекордов: 3 спокойные тренировки в неделю дают больше, чем одна изнурительная.',
+    'В жару потери воды больше, чем кажется. Выпейте пару стаканов в ближайший час.',
+    'Каждая тренировка делает движения на корте увереннее: баланс и сила растут вместе.',
+  ];
+  const MILESTONES = {
+    1: 'Первая тренировка позади! Самое трудное — начать, и вы это сделали.',
+    3: 'Три тренировки! Тело уже запоминает новые движения.',
+    5: 'Пять тренировок. Это уже не случайность, а начало привычки.',
+    10: '10 тренировок! Мышцы и связки начали адаптироваться к нагрузке.',
+    20: '20 тренировок. Привычка закрепляется, так держать.',
+    30: '30 тренировок! Это уровень человека, который тренируется по-настоящему.',
+    50: '50 тренировок. Впечатляющая регулярность.',
+    100: '100 тренировок! Легендарный результат.',
+  };
+  function finishMessage(p, total, wasAway) {
+    if (MILESTONES[total]) return { title: 'Новая веха', text: MILESTONES[total] };
+    if (wasAway) return { title: 'С возвращением', text: 'Пропуск не ломает привычку, гораздо важнее вернуться. Вы вернулись.' };
+    const inWeek = weekInfo(p).inWeek;
+    if (inWeek === 3) return { title: 'Идеальная неделя', text: 'Три тренировки за неделю — ровно столько, сколько нужно. Теперь отдых и игра.' };
+    if (inWeek === 2) return { title: 'Норма недели', text: 'Две тренировки за неделю засчитаны. Неделя программы выполнена.' };
+    return { title: 'Совет', text: pick(TIPS) };
   }
 
   function daysSince(p) {
@@ -625,20 +682,26 @@
     const entry = { date: new Date().toISOString(), w: P.key, level: P.level, dur, done, total: P.items.length, sets, feel: null };
     const p = prof();
     teardown();
-    say('Тренировка завершена. Отличная работа!');
+    const wasAway = (daysSince(p) || 0) >= 7;
+    if (done > 0) { p.history.unshift(entry); save(); }
+    const name = p.name || '';
+    const praise = pick(['Отличная работа', 'Так держать', 'Мощно', 'Вы молодец']);
+    const msg = done > 0 ? finishMessage(p, p.history.length, wasAway) : { title: 'Ничего страшного', text: 'Сегодня не получилось — бывает. Попробуйте в следующий раз начать с уровня «легко».' };
+    say(`${praise}${name ? ', ' + name : ''}! Тренировка завершена.`);
     const s = h(`<div class="player"><div class="finish">
       <div class="medal">${ICON.check}</div>
-      <h1 class="hello">Готово!</h1>
+      <h1 class="hello">${praise}${name ? ', ' + esc(name) : ''}!</h1>
       <p class="sub">Тренировка ${entry.w} · ${LEVELS[entry.level].toLowerCase()}</p>
       <div class="stats">
         <div class="stat"><b>${fmtTime(dur)}</b><span>время</span></div>
         <div class="stat"><b>${done}/${entry.total}</b><span>упражнений</span></div>
         <div class="stat"><b>${sets}</b><span>подходов</span></div>
       </div>
+      <div class="cheer"><b>${esc(msg.title)}</b><p>${esc(msg.text)}</p></div>
       <p class="sub">Как ощущения?</p>
       <div class="feel">${['Легко', 'Нормально', 'Тяжело'].map((t, k) => `<button data-f="${k}">${t}</button>`).join('')}</div>
       <p class="p-note" id="advice" style="min-height:20px;margin-bottom:12px"></p>
-      <button class="btn" id="saveBtn">Сохранить</button></div></div>`);
+      <button class="btn" id="saveBtn">Готово</button></div></div>`);
     document.body.appendChild(s);
     confetti();
     s.querySelectorAll('.feel button').forEach((b) => (b.onclick = () => {
@@ -647,10 +710,7 @@
       s.querySelector('#advice').textContent = entry.feel === 0 ? 'В следующий раз можно выбрать уровень посложнее или добавить вес.'
         : entry.feel === 2 ? 'Если так будет и дальше, попробуйте уровень полегче.' : 'Отлично, так и держим.';
     }));
-    s.querySelector('#saveBtn').onclick = () => {
-      if (done > 0) { p.history.unshift(entry); save(); }
-      s.remove(); tab = 'home'; render();
-    };
+    s.querySelector('#saveBtn').onclick = () => { save(); s.remove(); tab = 'home'; render(); };
   }
 
   function confetti() {
