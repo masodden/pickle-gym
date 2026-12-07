@@ -770,7 +770,11 @@
   /* ---------- PWA: офлайн и обновления ---------- */
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('sw.js').then((reg) => {
-      const ask = (w) => toast('Доступна новая версия', 'Обновить', () => w.postMessage('skip'));
+      const ask = (w) => toast('Доступна новая версия', 'Обновить', () => {
+        w.postMessage('skip');
+        setTimeout(() => location.reload(), 1500); // запасной вариант, если смена воркера не пришла
+      });
+      setInterval(() => reg.update().catch(() => {}), 30 * 60 * 1000);
       if (reg.waiting && navigator.serviceWorker.controller) ask(reg.waiting);
       reg.addEventListener('updatefound', () => {
         const w = reg.installing;

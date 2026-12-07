@@ -11,6 +11,8 @@
     torso: 180, head: 180,
     uaN: 4, faN: 2, uaF: -4, faF: -2,
     thN: 0, shN: 0, ftN: 90, thF: 0, shF: 0, ftF: 90,
+    // масштаб сегментов (ракурс «к зрителю») и вес IK для ног
+    sfaN: 1, sfaF: 1, shdN: 1, shdF: 1, sftN: 1, sftF: 1, ikN: 0, ikF: 0,
   };
 
   const rad = (a) => (a * Math.PI) / 180;
@@ -42,33 +44,63 @@
     return o;
   }
 
-  function joints(pose, hip) {
+  /* front: вид спереди — плечи и таз разнесены в стороны, без смещения глубины. */
+  function joints(pose, hip, front) {
     const j = {};
     j.hip = hip;
     j.shoulder = add(hip, pose.torso, L.torso);
     j.neck = add(j.shoulder, pose.head, L.neck);
     j.headC = add(j.shoulder, pose.head, L.neck + L.head);
+    const td = dir(pose.torso), side = [-td[1], td[0]];
     ['N', 'F'].forEach((s) => {
-      const off = s === 'F' ? FAR : [0, 0];
-      const sh = [j.shoulder[0] + off[0], j.shoulder[1] + off[1]];
-      const hp = [hip[0] + off[0], hip[1] + off[1]];
+      const k = s === 'N' ? 1 : -1;
+      const offS = front ? [side[0] * 12 * k, side[1] * 12 * k] : s === 'F' ? FAR : [0, 0];
+      const offH = front ? [side[0] * 7 * k, side[1] * 7 * k] : s === 'F' ? FAR : [0, 0];
+      const sh = [j.shoulder[0] + offS[0], j.shoulder[1] + offS[1]];
+      const hp = [hip[0] + offH[0], hip[1] + offH[1]];
       j['shoulder' + s] = sh;
       j['hip' + s] = hp;
       j['elbow' + s] = add(sh, pose['ua' + s], L.ua);
-      j['wrist' + s] = add(j['elbow' + s], pose['fa' + s], L.fa);
-      j['hand' + s] = add(j['wrist' + s], pose['hd' + s], L.hd);
+      j['wrist' + s] = add(j['elbow' + s], pose['fa' + s], L.fa * pose['sfa' + s]);
+      j['hand' + s] = add(j['wrist' + s], pose['hd' + s], L.hd * pose['shd' + s]);
       j['knee' + s] = add(hp, pose['th' + s], L.th);
       j['ankle' + s] = add(j['knee' + s], pose['sh' + s], L.sh);
-      j['toe' + s] = add(j['ankle' + s], pose['ft' + s], L.ft);
+      j['toe' + s] = add(j['ankle' + s], pose['ft' + s], L.ft * pose['sft' + s]);
     });
     return j;
   }
 
-  function solve(pose, anchor) {
+  /* Двухзвенная IK ноги: стопа в заданной точке, колено в сторону bend (+1 вперёд/вправо). */
+  function legIK(hip, target, bend) {
+    const a = L.th, b = L.sh;
+    const v = sub(target, hip);
+    const d = Math.min(a + b - 0.5, Math.max(Math.abs(a - b) + 0.5, Math.hypot(v[0], v[1])));
+    const base = Math.atan2(v[1], v[0]);
+    const alpha = Math.acos((a * a + d * d - b * b) / (2 * a * d));
+    const c1 = [hip[0] + Math.cos(base + alpha) * a, hip[1] + Math.sin(base + alpha) * a];
+    const c2 = [hip[0] + Math.cos(base - alpha) * a, hip[1] + Math.sin(base - alpha) * a];
+    const knee = (bend >= 0 ? c1[0] >= c2[0] : c1[0] < c2[0]) ? c1 : c2;
+    const kd = norm(sub(target, knee));
+    return { knee, ankle: [knee[0] + kd[0] * b, knee[1] + kd[1] * b] };
+  }
+
+  function solve(pose, anchor, ex) {
     const p = full(pose);
-    const raw = joints(p, [0, 0]);
+    const front = !!(ex && ex.front);
+    const raw = joints(p, [0, 0], front);
     const a = raw[anchor.joint];
-    return joints(p, [anchor.at[0] - a[0], anchor.at[1] - a[1]]);
+    const j = joints(p, [anchor.at[0] - a[0], anchor.at[1] - a[1]], front);
+    const ik = (ex && ex.ik) || {};
+    ['N', 'F'].forEach((s) => {
+      const w = p['ik' + s];
+      if (!ik[s] || w <= 0) return;
+      const r = legIK(j['hip' + s], ik[s].at, ik[s].bend == null ? 1 : ik[s].bend);
+      const mix = (u, v) => [u[0] + (v[0] - u[0]) * w, u[1] + (v[1] - u[1]) * w];
+      j['knee' + s] = mix(j['knee' + s], r.knee);
+      j['ankle' + s] = mix(j['ankle' + s], r.ankle);
+      j['toe' + s] = add(j['ankle' + s], p['ft' + s], L.ft * p['sft' + s]);
+    });
+    return j;
   }
 
   function lerpPose(a, b, t) {
@@ -87,7 +119,7 @@
     const grow = (p, r) => { x0 = Math.min(x0, p[0] - r); y0 = Math.min(y0, p[1] - r); x1 = Math.max(x1, p[0] + r); y1 = Math.max(y1, p[1] + r); };
     for (let i = 0; i <= 16; i++) {
       const pose = Figure.prototype.poseAt.call(tmp, (total * i) / 16);
-      const j = solve(pose, ex.anchor);
+      const j = solve(pose, ex.anchor, ex);
       Object.keys(j).forEach((k) => grow(j[k], k === 'headC' ? L.head + 2 : 8));
     }
     const ground = ex.ground == null ? 290 : ex.ground;
@@ -162,6 +194,8 @@
           el('circle', { cx: p.px, cy: p.py, r: 6, class: 'fx-pulley' }, g);
         } else if (p.type === 'pad') {
           el('rect', { x: p.x, y: p.y, width: p.w, height: 10, rx: 5, class: 'fx-prop' }, g);
+        } else if (p.type === 'line') {
+          el('line', { x1: p.x1, y1: p.y1, x2: p.x2, y2: p.y2, class: 'fx-prop-line', 'stroke-width': p.w || 10 }, g);
         } else if (p.type === 'step') {
           el('rect', { x: p.x, y: p.y, width: p.w, height: groundY - p.y, rx: 3, class: 'fx-prop' }, g);
         }
@@ -171,16 +205,18 @@
     makeBody() {
       const hi = new Set(this.ex.focus || []);
       const mk = (layer, cls) => el('path', { class: 'fx-part ' + cls }, layer);
-      const skin = (k, far) => (far ? 'far ' : '') + (hi.has(k) ? 'focus' : 'skin');
+      const fr = !!this.ex.front;
+      const skin = (k, far) => (far && !fr ? 'far ' : '') + (hi.has(k) ? 'focus' : 'skin');
       const P = (this.parts = {});
       // дальняя сторона
       P.thF = mk(this.layerFar, skin('legs', true));
       P.shF = mk(this.layerFar, skin('legs', true));
-      P.shortsF = mk(this.layerFar, 'far shorts');
-      P.shoeF = mk(this.layerFar, 'far shoe');
-      P.uaF = mk(this.layerFar, skin('arms', true));
-      P.faF = mk(this.layerFar, skin('arms', true));
-      P.hdF = mk(this.layerFar, 'far skin');
+      P.shortsF = mk(this.layerFar, fr ? 'shorts' : 'far shorts');
+      P.shoeF = mk(this.layerFar, fr ? 'shoe' : 'far shoe');
+      const armLayer = fr ? this.layerFront : this.layerFar;
+      P.uaF = mk(armLayer, skin('arms', true));
+      P.faF = mk(armLayer, skin('arms', true));
+      P.hdF = mk(armLayer, fr ? 'skin' : 'far skin');
       // тело
       P.neck = mk(this.layerBody, 'skin');
       P.torso = mk(this.layerBody, hi.has('torso') ? 'focus' : 'shirt');
@@ -195,6 +231,8 @@
       this.head = el('circle', { r: L.head, class: 'fx-part skin' }, this.layerBody);
       this.nose = el('circle', { r: 2.4, class: 'fx-skin-flat' }, this.layerBody);
       this.eye = el('circle', { r: 1.3, class: 'fx-eye' }, this.layerBody);
+      this.eye2 = el('circle', { r: 1.3, class: 'fx-eye' }, this.layerBody);
+      this.eye2.style.display = fr ? '' : 'none';
       // ближняя рука поверх тела
       P.uaN = mk(this.layerFront, skin('arms'));
       P.faN = mk(this.layerFront, skin('arms'));
@@ -233,7 +271,7 @@
 
     render(t) {
       const pose = this.poseAt(t);
-      const j = solve(pose, this.ex.anchor);
+      const j = solve(pose, this.ex.anchor, this.ex);
       const P = this.parts;
       const D = (k, d) => P[k].setAttribute('d', d);
       const along = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
@@ -251,18 +289,32 @@
       });
       const td = norm(sub(j.shoulder, j.hip));
       const low = [j.hip[0] - td[0] * 3, j.hip[1] - td[1] * 3];
-      D('torso', seg(along(j.hip, j.shoulder, 0.2), j.shoulder, 10.8, 9.6, 13.6, 11.6, 0.58, -1));
-      D('pelvis', seg(low, along(j.hip, j.shoulder, 0.3), 9.8, 10.4, 10.4, 10.4, 0.5, -1));
+      if (this.ex.front) {
+        D('torso', seg(along(j.hip, j.shoulder, 0.2), j.shoulder, 12.5, 15, 15.5, 15.5, 0.6, -1));
+        D('pelvis', seg(low, along(j.hip, j.shoulder, 0.3), 13, 13, 13.5, 13.5, 0.5, -1));
+      } else {
+        D('torso', seg(along(j.hip, j.shoulder, 0.2), j.shoulder, 10.8, 9.6, 13.6, 11.6, 0.58, -1));
+        D('pelvis', seg(low, along(j.hip, j.shoulder, 0.3), 9.8, 10.4, 10.4, 10.4, 0.5, -1));
+      }
       D('neck', seg(j.shoulder, j.neck, 4.4, 4, 4.2, 4.2, 0.5, -1));
       const hd = dir(pose.head), front = [-hd[1], hd[0]];
       const c = j.headC;
       const at = (f, u) => [c[0] + front[0] * f + hd[0] * u, c[1] + front[1] * f + hd[1] * u];
       const setC = (e, p) => { e.setAttribute('cx', p[0].toFixed(1)); e.setAttribute('cy', p[1].toFixed(1)); };
       setC(this.head, c);
-      setC(this.hair, at(-2.6, 2.4));
-      setC(this.tail, at(-11, -2));
-      setC(this.nose, at(10.2, -0.5));
-      setC(this.eye, at(5.6, 1.8));
+      if (this.ex.front) {
+        setC(this.hair, at(0, 2.8));
+        setC(this.tail, at(0, 9));
+        setC(this.nose, at(0, -2.5));
+        this.nose.setAttribute('r', 1.4);
+        setC(this.eye, at(-4, 1));
+        setC(this.eye2, at(4, 1));
+      } else {
+        setC(this.hair, at(-2.6, 2.4));
+        setC(this.tail, at(-11, -2));
+        setC(this.nose, at(10.2, -0.5));
+        setC(this.eye, at(5.6, 1.8));
+      }
       const tool = this.ex.tool || {};
       const show = (g, on, p) => {
         g.style.display = on ? '' : 'none';

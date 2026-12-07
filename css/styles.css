@@ -140,6 +140,7 @@ h1, h2, h3, p { margin: 0; }
 .fx-shadow { fill: rgba(0, 0, 0, 0.35); }
 .fx-prop { fill: #2a3144; }
 .fx-prop-dim { fill: #1d2232; }
+.fx-prop-line { stroke: #2a3144; stroke-linecap: round; }
 .fx-beam { stroke: #1d2232; stroke-width: 7; stroke-linecap: round; }
 .fx-pulley { fill: #39425a; stroke: #4a5470; stroke-width: 2; }
 .fx-mat { fill: #1f6158; }
