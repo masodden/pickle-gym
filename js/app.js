@@ -22,7 +22,7 @@
     return {
       v: 1, active: 'p1',
       profiles: { p1: freshProfile('p1', '', 0) },
-      settings: { beep: true, voice: true, explain: true, voiceName: '', voiceRate: 1, countVoice: false, vibrate: true, tempo: 1, remind: { days: [1, 3, 5], time: '18:00', nudge: false } },
+      settings: { beep: true, voice: true, neural: true, explain: true, voiceName: '', voiceRate: 1, countVoice: false, vibrate: true, tempo: 1, remind: { days: [1, 3, 5], time: '18:00', nudge: false } },
     };
   }
   let S;
@@ -31,7 +31,7 @@
   if (S.profiles.p2 && !S.profiles.p2.history.length && /^(Профиль 2)?$/.test(S.profiles.p2.name)) {
     delete S.profiles.p2; if (S.active === 'p2') S.active = 'p1';
   }
-  S.settings = Object.assign({ tempo: 1, explain: true, voiceName: '', voiceRate: 1, remind: { days: [1, 3, 5], time: '18:00', nudge: false } }, S.settings);
+  S.settings = Object.assign({ tempo: 1, neural: true, explain: true, voiceName: '', voiceRate: 1, remind: { days: [1, 3, 5], time: '18:00', nudge: false } }, S.settings);
   const save = () => {
     try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* хранилище недоступно */ }
     syncMeta();
@@ -99,16 +99,37 @@
   }
   /* Текст для синтеза: диапазоны и градусы словами. */
   const speakable = (t) => t.replace(/(\d+)\s*[–-]\s*(\d+)/g, '$1 до $2').replace(/°/g, ' градусов').replace(/[«»]/g, '');
-  function say(text, force) {
-    if ((!S.settings.voice && !force) || !('speechSynthesis' in window)) return;
+  /* Голос: нейроголос (готовые записи, js/voice.js) или синтез речи телефона.
+     text — строка или массив фраз; фразы без записи договаривает голос телефона. */
+  const VOICE = window.PG.voice;
+  const neuralOn = () => !!(S.settings.neural && VOICE && VOICE.available());
+  function sysSpeak(text, done) {
+    if (!('speechSynthesis' in window)) { if (done) done(); return; }
     try {
-      speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(speakable(text));
       u.lang = 'ru-RU'; u.rate = S.settings.voiceRate || 1;
       const v = currentVoice();
       if (v) u.voice = v;
+      if (done) { u.onend = done; u.onerror = done; }
       speechSynthesis.speak(u);
-    } catch (e) { /* без голоса */ }
+    } catch (e) { if (done) done(); }
+  }
+  function stopVoice() {
+    if (VOICE) VOICE.stop();
+    try { speechSynthesis.cancel(); } catch (e) { /* */ }
+  }
+  function say(text, force) {
+    if (!S.settings.voice && !force) return;
+    const parts = Array.isArray(text) ? text.filter(Boolean) : [text];
+    stopVoice();
+    if (neuralOn()) VOICE.play(parts, { rate: S.settings.voiceRate || 1, fallback: sysSpeak });
+    else sysSpeak(parts.join(' '));
+  }
+  /* Примерная длительность фразы в секундах (для паузы перед упражнением). */
+  function sayLength(parts) {
+    const t = parts.filter(Boolean);
+    const d = neuralOn() ? VOICE.duration(t.filter((x) => VOICE.has(x))) + t.filter((x) => !VOICE.has(x)).join(' ').length / 13 : speakable(t.join(' ')).length / 13;
+    return d / (S.settings.voiceRate || 1);
   }
   const buzz = (ms) => { if (S.settings.vibrate && navigator.vibrate) navigator.vibrate(ms); };
 
@@ -150,12 +171,7 @@
     if (ex.pair) return 'каждая гантель';
     return 'одна гантель';
   }
-  function kgSpeech(ex, kg) {
-    const n = String(kg).replace('.', ',');
-    if (ex.tool && ex.tool.cable) return `${n} килограмм на блоке.`;
-    if (ex.pair) return `Гантели по ${n} килограмм в каждой руке.`;
-    return `Гантель ${n} килограмм.`;
-  }
+  const kgSpeech = (ex, kg) => VOICE.kgSpeech(ex, kg);
   const kgStep = (kg) => (kg < 5 ? 0.5 : kg < 20 ? 1 : 2.5);
   function doseText(ex, level, key) {
     const [s, r] = key ? planScheme(key, ex, level) : schemeFor(ex, level);
@@ -680,23 +696,24 @@
     phaseLabel(i === 0 ? 'Приготовьтесь' : 'Далее');
     weightUI(); renderNote(); updateProgress(); mainButton();
     const kg = kgFor(prof(), it.ex);
-    let text = `${i === 0 ? '' : 'Далее. '}${it.ex.name}. ${it.sets > 1 ? it.sets + ' ' + plural(it.sets, 'подход', 'подхода', 'подходов') + '. ' : ''}${kg ? kgSpeech(it.ex, kg) : ''}`;
+    const VP = VOICE.P;
+    const text = [i === 0 ? '' : VP.next, VP.name(it.ex), it.sets > 1 ? VP.sets(it.sets) : '', kg ? kgSpeech(it.ex, kg) : ''];
     if (S.settings.voice && S.settings.explain && !P.told[it.ex.id]) {
       P.told[it.ex.id] = true;
-      text += ' Как делать. ' + it.ex.cues.join(' ');
+      text.push(VP.how(it.ex));
       // нет пауз внутри упражнения: ошибки называем сразу
-      if (it.sets === 1 && !it.ex.perSide) { text += ' ' + mistakesText(it.ex); P.warned[it.ex.id] = true; }
-      sec = Math.max(sec, Math.ceil(speakable(text).length / 13 / (S.settings.voiceRate || 1)) + 3);
+      if (it.sets === 1 && !it.ex.perSide) { text.push(mistakesText(it.ex)); P.warned[it.ex.id] = true; }
+      sec = Math.max(sec, Math.ceil(sayLength(text)) + 3);
     }
     say(text);
     runTimer(sec, (left) => setRing(left / sec, Math.ceil(left), 'сек'), () => startWork());
   }
 
-  const mistakesText = (ex) => 'Частые ошибки: ' + ex.mistakes.map((m) => m.toLowerCase()).join(', ') + '.';
+  const mistakesText = (ex) => VOICE.P.mistakes(ex);
   /* В первой паузе упражнения (отдых или смена стороны) напоминаем об ошибках. */
   function warnOnce(prefix) {
     const it = P.items[P.i];
-    if (S.settings.explain && !P.warned[it.ex.id]) { P.warned[it.ex.id] = true; say(prefix + ' ' + mistakesText(it.ex)); return; }
+    if (S.settings.explain && !P.warned[it.ex.id]) { P.warned[it.ex.id] = true; say([prefix, mistakesText(it.ex)]); return; }
     say(prefix);
   }
 
@@ -736,7 +753,7 @@
       P.side = 2; P.phase = 'switch'; P.fig.onCycle = null;
       phaseLabel('Смена стороны', true); renderNote(); mainButton();
       const sw = S.settings.explain && !P.warned[it.ex.id] ? 15 : 10;
-      warnOnce('Смена стороны.');
+      warnOnce(VOICE.P.switchSide);
       runTimer(sw, (left) => setRing(left / sw, Math.ceil(left), 'сек', true), () => startWork());
       return;
     }
@@ -756,7 +773,7 @@
     P.phase = 'rest'; P.restTotal = sec; // фигурка продолжает показывать движение
     phaseLabel('Отдых', true);
     q('pSub').innerHTML = subText(); renderNote(); mainButton();
-    warnOnce(`Отдых ${sec} секунд.`);
+    warnOnce(VOICE.P.rest(sec));
     runTimer(sec, (left) => setRing(left / P.restTotal, Math.ceil(left), 'отдых', true), then);
   }
 
@@ -789,7 +806,7 @@
     stopTimer();
     if (P.fig) P.fig.destroy();
     P.el.remove(); keepAwake(false);
-    try { speechSynthesis.cancel(); } catch (e) { /* */ }
+    stopVoice();
     P = null;
   }
 
@@ -811,7 +828,8 @@
       ? { title: 'Можно на корт', text: 'Тело разогрето, суставы готовы. Хорошей игры!' }
       : { title: 'Быстрое занятие', text: 'Такие 10 минут в игровые дни — лучшая профилактика локтя и плеча.' })
       : done > 0 ? finishMessage(p, mainHist(p).length, wasAway) : { title: 'Ничего страшного', text: 'Сегодня не получилось — бывает. Попробуйте в следующий раз начать с уровня «легко».' };
-    say(`${praise}${name ? ', ' + name : ''}! Тренировка завершена.`);
+    // нейроголос не знает имён: хвалим без имени
+    say(neuralOn() ? [praise + '!', VOICE.P.done] : `${praise}${name ? ', ' + name : ''}! Тренировка завершена.`);
     const s = h(`<div class="player"><div class="finish">
       <div class="medal">${ICON.check}</div>
       <h1 class="hello">${praise}${name ? ', ' + esc(name) : ''}!</h1>
@@ -906,7 +924,9 @@
         ${toggleRow('voice', 'Голосовые подсказки', 'Название упражнения, вес и отдых')}
         ${toggleRow('explain', 'Объяснять технику', 'Перед упражнением, а в паузе — частые ошибки')}
         <div class="voice-card">
-          <div class="l"><b>Голос</b><small>Голоса берутся из настроек телефона</small></div>
+          <div class="l"><b>Голос</b><small id="vHint"></small></div>
+          <div class="seg" id="vKind" style="grid-template-columns:1fr 1fr"><span class="thumb" style="width:calc((100% - 8px)/2)"></span>
+            <button data-k="1">Нейроголос</button><button data-k="0">Голос телефона</button></div>
           <div class="voice-pick"><select id="vSel"></select><button class="btn ghost small" id="vTest">Проверить</button></div>
           <div class="seg" id="vRate"><span class="thumb"></span>
             <button data-r="0.9">Медленнее</button><button data-r="1">Обычно</button><button data-r="1.1">Быстрее</button></div>
@@ -963,7 +983,22 @@
     fillVoices();
     window.PG.onVoices = () => { if (document.body.contains(vSel)) fillVoices(); };
     vSel.onchange = () => { S.settings.voiceName = vSel.value; save(); say('Привет! Так я буду подсказывать на тренировке.', true); };
-    s.querySelector('#vTest').onclick = () => say('Гоблет-присед. Три подхода. Держите гантель вертикально у груди, локти вниз.', true);
+    s.querySelector('#vTest').onclick = () => say(neuralOn() ? [VOICE.P.name(EX.goblet), VOICE.P.sets(3), VOICE.kgSpeech(EX.goblet, 10)] : 'Гоблет-присед. Три подхода. Держите гантель вертикально у груди, локти вниз.', true);
+    // нейроголос или голос телефона
+    const vk = s.querySelector('#vKind');
+    const setK = () => {
+      const on = !!S.settings.neural;
+      vk.querySelector('.thumb').style.transform = `translateX(${on ? 0 : 100}%)`;
+      vk.querySelectorAll('button').forEach((b) => b.classList.toggle('on', +b.dataset.k === (on ? 1 : 0)));
+      vSel.style.display = on ? 'none' : '';
+      s.querySelector('.voice-help').style.display = on ? 'none' : '';
+      s.querySelector('#vHint').textContent = on
+        ? (VOICE.available() ? 'Живой голос Prince Nur, работает и без интернета' : 'Записи голоса ещё загружаются, пока говорит телефон')
+        : 'Голоса берутся из настроек телефона';
+    };
+    setK();
+    if (VOICE) VOICE.ready.then(() => { if (document.body.contains(vk)) setK(); });
+    vk.querySelectorAll('button').forEach((b) => (b.onclick = () => { S.settings.neural = b.dataset.k === '1'; save(); setK(); say('Привет! Так я буду подсказывать на тренировке.', true); }));
     const vr = s.querySelector('#vRate');
     const setR = (r) => {
       const bs = [...vr.querySelectorAll('button')], idx = Math.max(0, bs.findIndex((b) => +b.dataset.r === r));
