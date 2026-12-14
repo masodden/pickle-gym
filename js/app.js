@@ -53,6 +53,12 @@
   const initial = (n) => (n || '?').trim().charAt(0).toUpperCase();
 
   const ICON = {
+    flame: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2.2 1-3.6 2-4.5.3 1.6 1 2.5 2 3 0-3 0-5.5 1-8.5z"/></svg>',
+    dumbbell: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/></svg>',
+    clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
+    layers: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4l8.5 4.5L12 13 3.5 8.5z"/><path d="M3.5 12.5L12 17l8.5-4.5"/></svg>',
+    info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/></svg>',
+    chev: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>',
     home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg>',
     list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/></svg>',
     user: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>',
@@ -230,13 +236,6 @@
     const level = currentLevel(p), rec = weekLevel(wi.week);
     const hour = new Date().getHours();
     const hello = hour < 5 ? 'Доброй ночи' : hour < 12 ? 'Доброе утро' : hour < 18 ? 'Добрый день' : 'Добрый вечер';
-    const weeks = Array.from({ length: 8 }, (_, w) => {
-      const base = Math.floor((wi.week - 1) / 8) * 8;
-      const absW = base + w;
-      const cnt = absW < wi.week - 1 ? wi.past[absW] : absW === wi.week - 1 ? wi.inWeek : 0;
-      const cells = [0, 1, 2].map((i) => `<i class="${i < cnt ? 'on' : ''}"></i>`).join('');
-      return `<div class="week ${w + 1 === wi.cycleWeek ? 'current' : ''}">${cells}</div>`;
-    }).join('');
 
     const s = h(`<main class="screen">
       <div class="topbar">
@@ -245,11 +244,7 @@
       </div>
       <h1 class="hello">${hello}${p.name ? ', ' + esc(p.name) : ''}!</h1>
       <p class="sub">${esc(motivationLine(p, wi))}</p>
-      ${statsRow(p, wi)}
-      <button class="weeks-card" id="how">
-        <div class="week-meta"><span>Неделя <b>${wi.cycleWeek}</b> из 8</span><span>На этой неделе: <b>${wi.inWeek}</b> ⓘ</span></div>
-        <div class="weeks">${weeks}</div>
-      </button>
+      ${progressCard(p, wi)}
 
       <section class="card hero">
         <div class="hero-figure" id="heroFig"></div>
@@ -273,18 +268,26 @@
 
       <h3 class="section-title">Быстрые занятия</h3>
       <div class="quick">${Object.keys(PROGRAM).filter((k) => PROGRAM[k].extra).map((k) => `
-        <button class="quick-card" data-q="${k}"><span class="quick-min">${PROGRAM[k].minutes} мин</span>
-          <b>${esc(PROGRAM[k].title)}</b><small>${esc(PROGRAM[k].hint)}</small></button>`).join('')}
+        <button class="quick-card" data-q="${k}"><div class="quick-fig" data-fig="${PROGRAM[k].list[0]}"></div>
+          <div class="quick-body"><span class="quick-min">${ICON.clock}${PROGRAM[k].minutes} мин</span>
+          <b>${esc(PROGRAM[k].title)}</b><small>${esc(PROGRAM[k].hint)}</small></div></button>`).join('')}
       </div>
 
       <h3 class="section-title">Дальше в программе</h3>
-      <div class="soon-row">
-        ${ORDER.filter((k) => k !== key).map((k) => `<div class="soon"><b>Тренировка ${k}</b>${esc(PROGRAM[k].title)}${PROGRAM[k].soon ? ' · скоро' : ''}</div>`).join('')}
+      <div class="next-list">
+        ${upcoming(p, key).map((k, i) => `<button class="next-row" data-next="${k}">
+          <div class="ex-thumb" data-fig="${PROGRAM[k].list[1] || PROGRAM[k].list[0]}"></div>
+          <div><small>${i === 0 ? 'Следующая' : 'Потом'}</small><h3><span class="wbadge w${k}">${k}</span>${esc(PROGRAM[k].title)}</h3>
+          <p>${PROGRAM[k].list.length} ${plural(PROGRAM[k].list.length, 'упражнение', 'упражнения', 'упражнений')} · ≈ ${estimateMin(k, level)} мин</p></div>
+          ${ICON.chev}</button>`).join('')}
       </div>
     </main>`);
 
     const heroEx = EX[W.list[1] || W.list[0]];
-    requestAnimationFrame(() => mountFigure(s.querySelector('#heroFig'), heroEx, {}, true));
+    requestAnimationFrame(() => {
+      mountFigure(s.querySelector('#heroFig'), heroEx, {}, true);
+      s.querySelectorAll('[data-fig]').forEach((b) => mountFigure(b, EX[b.dataset.fig], {}, false));
+    });
 
     const seg = s.querySelector('#seg');
     const setSeg = (lv) => {
@@ -308,6 +311,7 @@
     s.querySelector('#who').onclick = () => { tab = 'profile'; render(); };
     s.querySelector('#how').onclick = howItWorks;
     s.querySelectorAll('[data-q]').forEach((b) => (b.onclick = () => quickSheet(b.dataset.q)));
+    s.querySelectorAll('[data-next]').forEach((b) => (b.onclick = () => quickSheet(b.dataset.next)));
     const tg = s.querySelector('#testGo'); if (tg) tg.onclick = testFlow;
     return s;
   }
@@ -345,15 +349,56 @@
     if (wi.inWeek === 2) return 'Норма недели выполнена. Третья тренировка — по самочувствию.';
     return lastText(p);
   }
-  function statsRow(p) {
-    const n = mainHist(p).length;
-    if (!p.history.length) return '';
+  /* Порядок следующих тренировок после текущей (A → B → C по кругу). */
+  function upcoming(p, key) {
+    const av = available(), i = av.indexOf(key);
+    return av.slice(i + 1).concat(av.slice(0, i));
+  }
+  /* Карточка прогресса: кольцо недели, ключевые цифры, дни недели и 8 недель программы. */
+  const WEEK_GOAL = 2;
+  function progressCard(p, wi) {
+    const n = mainHist(p).length, streak = weekStreak(p);
     const mins = Math.round(p.history.reduce((a, e) => a + (e.dur || 0), 0) / 60);
-    const streak = weekStreak(p);
-    return `<div class="stats home-stats">
-      <div class="stat"><b>${n}</b><span>${plural(n, 'тренировка', 'тренировки', 'тренировок')}</span></div>
-      <div class="stat"><b>${streak}</b><span>${plural(streak, 'неделя', 'недели', 'недель')} подряд</span></div>
-      <div class="stat"><b>${mins >= 120 ? Math.round(mins / 60) : mins}</b><span>${mins >= 120 ? 'часов' : 'минут'} в зале</span></div></div>`;
+    const hours = Math.round(mins / 6) / 10;
+    const time = mins >= 60 ? [String(hours).replace('.', ','), hours % 1 ? 'часа' : plural(hours, 'час', 'часа', 'часов')] : [mins, plural(mins, 'минута', 'минуты', 'минут')];
+    const R = 38, C = 2 * Math.PI * R, frac = Math.min(1, wi.inWeek / WEEK_GOAL);
+    const met = wi.inWeek >= WEEK_GOAL;
+    // дни текущей недели
+    const mon = new Date(); mon.setHours(0, 0, 0, 0); mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7));
+    const today = (new Date().getDay() + 6) % 7;
+    const kinds = Array(7).fill('');
+    p.history.forEach((e) => {
+      const d = new Date(e.date), i = Math.floor((d - mon) / 864e5);
+      if (i >= 0 && i < 7) kinds[i] = ORDER.includes(e.w) ? 'main' : kinds[i] || 'quick';
+    });
+    const days = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'].map((d, i) =>
+      `<div class="wday ${kinds[i]} ${i === today ? 'today' : ''} ${i > today ? 'future' : ''}"><span>${d}</span><i>${kinds[i] ? ICON.check.replace('#11140a', 'currentColor') : ''}</i></div>`).join('');
+    // 8 недель программы
+    const segs = Array.from({ length: 8 }, (_, w) => {
+      const lv = weekLevel(w + 1), cur = w + 1 === wi.cycleWeek;
+      const fill = w + 1 < wi.cycleWeek ? 1 : cur ? Math.min(1, wi.inWeek / WEEK_GOAL) : 0;
+      return `<div class="seg8 ${lv} ${cur ? 'cur' : ''}"><i style="width:${Math.round(fill * 100)}%"></i></div>`;
+    }).join('');
+    const rec = weekLevel(wi.week);
+    return `<section class="card progress">
+      <div class="pr-top">
+        <div class="ring ${met ? 'met' : ''}" role="img" aria-label="На этой неделе ${wi.inWeek} из ${WEEK_GOAL} тренировок">
+          <svg viewBox="0 0 96 96"><circle cx="48" cy="48" r="${R}" class="track"/>
+            <circle cx="48" cy="48" r="${R}" class="bar" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - frac)).toFixed(1)}"/></svg>
+          <div class="ring-c"><b>${wi.inWeek}<small>/${WEEK_GOAL}</small></b><span>${met ? 'норма ✓' : 'за неделю'}</span></div>
+        </div>
+        ${!p.history.length ? `<div class="pr-empty"><b>Цель: ${WEEK_GOAL} тренировки в неделю</b><span>После первой тренировки здесь появятся серия недель, число тренировок и время в зале.</span></div>` : `<div class="metrics">
+          <div class="metric"><i class="mi coral">${ICON.flame}</i><div><b>${streak}</b><span>${plural(streak, 'неделя', 'недели', 'недель')} подряд</span></div></div>
+          <div class="metric"><i class="mi lime">${ICON.dumbbell}</i><div><b>${n}</b><span>${plural(n, 'тренировка', 'тренировки', 'тренировок')}</span></div></div>
+          <div class="metric"><i class="mi teal">${ICON.clock}</i><div><b>${time[0]}</b><span>${time[1]} в зале</span></div></div>
+        </div>`}
+      </div>
+      <div class="wdays">${days}</div>
+      <button class="program" id="how">
+        <div class="pr-meta"><span>${ICON.layers}<em>Программа · неделя <b>${wi.cycleWeek}</b> из 8</em></span><span class="lvl ${rec}">${LEVELS[rec].toLowerCase()} ${ICON.info}</span></div>
+        <div class="segs">${segs}</div>
+      </button>
+    </section>`;
   }
   const TIPS = [
     'Привычка закрепляется в среднем за 2 месяца регулярных занятий, и один пропуск её не ломает.',
@@ -474,19 +519,30 @@
     const s = h(`<main class="screen">
       <div class="topbar"><div class="brand">${ballSvg()}Упражнения</div></div>
       <p class="sub">Нажмите на упражнение, чтобы посмотреть технику в движении.</p>
+      <div class="filters" id="flt"></div>
       <div id="groups"></div></main>`);
-    const g = s.querySelector('#groups');
-    Object.keys(PROGRAM).forEach((k) => {
-      g.appendChild(h(`<h3 class="section-title">${PROGRAM[k].extra ? '' : 'Тренировка ' + k + ' · '}${esc(PROGRAM[k].title)}</h3>`));
-      if (PROGRAM[k].soon) { g.appendChild(h('<div class="soon">Появится в полной версии</div>')); return; }
-      const list = h('<div class="ex-list"></div>');
-      PROGRAM[k].list.forEach((id) => list.appendChild(exRow(EX[id], lv, k)));
-      g.appendChild(list);
-    });
-    g.appendChild(h('<h3 class="section-title">Контрольный тест</h3>'));
-    const tl = h('<div class="ex-list"></div>');
-    TESTS.forEach((T) => tl.appendChild(exRow(EX[T.ex], lv)));
-    g.appendChild(tl);
+    const g = s.querySelector('#groups'), flt = s.querySelector('#flt');
+    const groups = Object.keys(PROGRAM).filter((k) => !PROGRAM[k].soon).map((k) => ({
+      id: k, chip: PROGRAM[k].extra ? PROGRAM[k].title.split(' ')[0] : 'Тренировка ' + k,
+      title: (PROGRAM[k].extra ? '' : 'Тренировка ' + k + ' · ') + PROGRAM[k].title, items: PROGRAM[k].list.map((id) => [EX[id], k]) }))
+      .concat([{ id: 'T', chip: 'Тест', title: 'Контрольный тест', items: TESTS.map((T) => [EX[T.ex]]) }]);
+    let cur = 'all';
+    flt.innerHTML = [['all', 'Все']].concat(groups.map((x) => [x.id, x.chip])).map(([id, t]) => `<button data-f="${id}">${esc(t)}</button>`).join('');
+    function show(f) {
+      cur = f;
+      flt.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.f === f));
+      figures.filter((x) => x.container.closest('#groups')).forEach((x) => x.destroy());
+      figures = figures.filter((x) => !x.container.closest('#groups'));
+      g.innerHTML = '';
+      groups.filter((x) => f === 'all' || x.id === f).forEach((x) => {
+        g.appendChild(h(`<h3 class="section-title">${esc(x.title)}<span class="count">${x.items.length}</span></h3>`));
+        const list = h('<div class="ex-list"></div>');
+        x.items.forEach(([ex, k]) => list.appendChild(exRow(ex, lv, k)));
+        g.appendChild(list);
+      });
+    }
+    flt.querySelectorAll('button').forEach((b) => (b.onclick = () => { if (b.dataset.f !== cur) { show(b.dataset.f); window.scrollTo({ top: 0, behavior: 'smooth' }); } }));
+    show('all');
     return s;
   }
 
@@ -878,9 +934,9 @@
       <h1 class="hello">${praise}${name ? ', ' + esc(name) : ''}!</h1>
       <p class="sub">${PROGRAM[entry.w].extra ? esc(PROGRAM[entry.w].title) : 'Тренировка ' + entry.w + ' · ' + LEVELS[entry.level].toLowerCase()}</p>
       <div class="stats">
-        <div class="stat"><b>${fmtTime(dur)}</b><span>время</span></div>
-        <div class="stat"><b>${done}/${entry.total}</b><span>упражнений</span></div>
-        <div class="stat"><b>${sets}</b><span>подходов</span></div>
+        <div class="stat"><i class="mi teal">${ICON.clock}</i><b>${fmtTime(dur)}</b><span>время</span></div>
+        <div class="stat"><i class="mi lime">${ICON.dumbbell}</i><b>${done}/${entry.total}</b><span>упражнений</span></div>
+        <div class="stat"><i class="mi coral">${ICON.layers}</i><b>${sets}</b><span>подходов</span></div>
       </div>
       <div class="cheer"><b>${esc(msg.title)}</b><p>${esc(msg.text)}</p></div>
       ${changes.length ? `<div class="wchanges"><b>Вес на следующий раз</b>${changes.map((c) =>
@@ -1060,7 +1116,7 @@
     const hist = p.history.slice(0, 30).map((e) => {
       const d = new Date(e.date);
       const feel = e.feel == null ? '' : ' · ' + ['легко', 'нормально', 'тяжело'][e.feel];
-      return `<div class="row"><div class="l"><b>${PROGRAM[e.w] && PROGRAM[e.w].extra ? esc(PROGRAM[e.w].title) : 'Тренировка ' + e.w}</b><small>${d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })} · ${fmtTime(e.dur)} · ${LEVELS[e.level].toLowerCase()}${feel}</small></div><span class="dose">${e.done}/${e.total}</span></div>`;
+      return `<div class="row hist"><span class="wbadge w${e.w}">${PROGRAM[e.w] && PROGRAM[e.w].extra ? '' : e.w}</span><div class="l"><b>${PROGRAM[e.w] && PROGRAM[e.w].extra ? esc(PROGRAM[e.w].title) : 'Тренировка ' + e.w}</b><small>${d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })} · ${fmtTime(e.dur)} · ${LEVELS[e.level].toLowerCase()}${feel}</small></div><span class="dose">${e.done}/${e.total}</span></div>`;
     }).join('');
     const s = h(`<main class="screen">
       <div class="topbar"><div class="brand">${ballSvg()}Профиль</div></div>
