@@ -178,10 +178,13 @@
     const unit = ex.type === 'time' ? (r >= 60 ? fmtTime(r) : r + ' с') : String(r);
     return (s > 1 ? s + ' × ' : '') + unit + (ex.perSide ? ' / ст.' : '');
   }
+  /* Основные тренировки заканчиваются заминкой (её можно пропустить). */
+  const withCool = (key) => PROGRAM[key].list.map((id) => [key, id])
+    .concat(PROGRAM[key].extra ? [] : PROGRAM.Z.list.map((id) => ['Z', id]));
   function estimateMin(key, level) {
     let sec = 0;
-    PROGRAM[key].list.forEach((id) => {
-      const ex = EX[id], [s, r, rest] = planScheme(key, ex, level);
+    withCool(key).forEach(([k, id]) => {
+      const ex = EX[id], [s, r, rest] = planScheme(k, ex, level);
       const cyc = ex.frames.reduce((a, f) => a + f.d, 0);
       const work = ex.type === 'time' ? r : (r * cyc) / (S.settings.tempo || 1);
       sec += s * work * (ex.perSide ? 2 : 1) + (s - 1) * rest + 20;
@@ -265,6 +268,8 @@
 
       <h3 class="section-title">В тренировке</h3>
       <div class="ex-list" id="list"></div>
+      <p class="seg-hint" style="margin-top:10px">В конце — заминка-растяжка, около ${PROGRAM.Z.minutes} минут. Если некогда, её можно пропустить.</p>
+      ${testCard(p)}
 
       <h3 class="section-title">Быстрые занятия</h3>
       <div class="quick">${Object.keys(PROGRAM).filter((k) => PROGRAM[k].extra).map((k) => `
@@ -303,6 +308,7 @@
     s.querySelector('#who').onclick = () => { tab = 'profile'; render(); };
     s.querySelector('#how').onclick = howItWorks;
     s.querySelectorAll('[data-q]').forEach((b) => (b.onclick = () => quickSheet(b.dataset.q)));
+    const tg = s.querySelector('#testGo'); if (tg) tg.onclick = testFlow;
     return s;
   }
 
@@ -477,6 +483,10 @@
       PROGRAM[k].list.forEach((id) => list.appendChild(exRow(EX[id], lv, k)));
       g.appendChild(list);
     });
+    g.appendChild(h('<h3 class="section-title">Контрольный тест</h3>'));
+    const tl = h('<div class="ex-list"></div>');
+    TESTS.forEach((T) => tl.appendChild(exRow(EX[T.ex], lv)));
+    g.appendChild(tl);
     return s;
   }
 
@@ -516,10 +526,10 @@
   function startWorkout(key, level) {
     audioUnlock();
     const p = prof();
-    const items = PROGRAM[key].list.map((id) => {
+    const items = withCool(key).map(([k, id]) => {
       const ex = EX[id];
-      const [sets, target, rest] = planScheme(key, ex, level);
-      return { ex, sets, target, rest, status: 'todo', full: true, setsDone: 0 };
+      const [sets, target, rest] = planScheme(k, ex, level);
+      return { ex, sets, target, rest, status: 'todo', full: true, setsDone: 0, rates: [], cool: k === 'Z' && key !== 'Z' };
     });
     P = { key, level, items, i: 0, set: 1, side: 1, rep: 0, phase: 'ready', paused: false, started: Date.now(), timer: null, deadline: 0, remain: 0, fig: null, el: null, told: {}, warned: {} };
     keepAwake(true);
@@ -547,6 +557,7 @@
           </div>
           <div class="p-side">
             <div class="weight" id="pW"><button id="wMinus" aria-label="Меньше">−</button><span id="wVal"></span><button id="wPlus" aria-label="Больше">+</button></div>
+            <div class="rate" id="pRate"></div>
             <div class="p-note" id="pNote"></div>
           </div>
         </div>
@@ -693,11 +704,12 @@
     setFigure(it.ex); P.fig.onCycle = null; P.fig.restart(); P.fig.play();
     q('pName').textContent = it.ex.name;
     q('pSub').innerHTML = subText();
-    phaseLabel(i === 0 ? 'Приготовьтесь' : 'Далее');
+    phaseLabel(it.cool ? 'Заминка' : i === 0 ? 'Приготовьтесь' : 'Далее');
     weightUI(); renderNote(); updateProgress(); mainButton();
     const kg = kgFor(prof(), it.ex);
     const VP = VOICE.P;
-    const text = [i === 0 ? '' : VP.next, VP.name(it.ex), it.sets > 1 ? VP.sets(it.sets) : '', kg ? kgSpeech(it.ex, kg) : ''];
+    const coolStart = it.cool && i > 0 && !P.items[i - 1].cool;
+    const text = [coolStart ? 'Заминка' : i === 0 ? '' : VP.next, VP.name(it.ex), it.sets > 1 ? VP.sets(it.sets) : '', kg ? kgSpeech(it.ex, kg) : ''];
     if (S.settings.voice && S.settings.explain && !P.told[it.ex.id]) {
       P.told[it.ex.id] = true;
       text.push(VP.how(it.ex));
@@ -718,8 +730,34 @@
   }
 
   /* Работа: повторы считаются по циклу анимации, время — таймером */
+  /* Оценка подхода: «легко / нормально / тяжело». По ней в конце тренировки подбирается вес. */
+  function askRate(idx, setNo) {
+    const it = P.items[idx], box = q('pRate');
+    if (kgFor(prof(), it.ex) == null) { box.innerHTML = ''; return; }
+    const title = idx === P.i ? 'Как прошёл подход?' : `Как прошёл последний подход: ${esc(it.ex.name)}?`;
+    box.innerHTML = `<small>${title}</small><div>${['Легко', 'Норм', 'Тяжело'].map((t, k) =>
+      `<button data-r="${k}"${it.rates[setNo - 1] === k ? ' class="on"' : ''}>${t}</button>`).join('')}</div>`;
+    box.querySelectorAll('button').forEach((b) => (b.onclick = () => {
+      it.rates[setNo - 1] = +b.dataset.r;
+      box.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+      buzz(10);
+    }));
+  }
+  /* Новый вес по оценкам: всё «легко» и все повторы сделаны — шаг вверх,
+   * половина и больше «тяжело» — шаг вниз. */
+  function weightDecision(p, it) {
+    const kg = kgFor(p, it.ex), r = it.rates.filter((x) => x != null);
+    if (kg == null || !r.length || it.status !== 'done') return null;
+    const hard = r.filter((x) => x === 2).length, easy = r.filter((x) => x === 0).length;
+    let next = kg;
+    if (hard * 2 >= r.length) next = Math.max(kgStep(kg - 0.01), +(kg - kgStep(kg - 0.01)).toFixed(1));
+    else if (easy === r.length && it.full) next = +(kg + kgStep(kg)).toFixed(1);
+    return next === kg ? null : { ex: it.ex, from: kg, to: next };
+  }
+
   function startWork() {
     stopTimer();
+    if (q('pRate')) q('pRate').innerHTML = '';
     const it = P.items[P.i];
     P.phase = 'work'; P.rep = 0; P.paused = false;
     phaseLabel(it.ex.perSide ? (P.side === 1 ? 'Правая сторона' : 'Левая сторона') : 'Работаем');
@@ -758,14 +796,17 @@
       return;
     }
     it.setsDone = P.set; updateProgress();
+    const rateIdx = P.i, rateSet = P.set;
     if (P.set < it.sets) {
       P.set++; P.side = 1;
       rest(it.rest, () => startWork());
+      askRate(rateIdx, rateSet);
     } else {
       it.status = 'done';
       const p = prof();
       if (it.ex.type === 'reps') { p.streak[it.ex.id] = it.full ? (p.streak[it.ex.id] || 0) + 1 : 0; save(); }
       advance();
+      if (P && P.phase === 'ready') askRate(rateIdx, rateSet);
     }
   }
 
@@ -818,6 +859,8 @@
     const dur = Math.round((Date.now() - P.started) / 1000);
     const entry = { date: new Date().toISOString(), w: P.key, level: P.level, dur, done, total: P.items.length, sets, feel: null };
     const p = prof();
+    const changes = P.items.map((it) => weightDecision(p, it)).filter(Boolean);
+    changes.forEach((c) => { p.weights[c.ex.id] = c.to; p.streak[c.ex.id] = 0; });
     teardown();
     const wasAway = (daysSince(p) || 0) >= 7;
     if (done > 0) { p.history.unshift(entry); save(); }
@@ -840,6 +883,9 @@
         <div class="stat"><b>${sets}</b><span>подходов</span></div>
       </div>
       <div class="cheer"><b>${esc(msg.title)}</b><p>${esc(msg.text)}</p></div>
+      ${changes.length ? `<div class="wchanges"><b>Вес на следующий раз</b>${changes.map((c) =>
+        `<div><span>${esc(c.ex.name)}</span><span>${c.from} → <b class="${c.to > c.from ? 'up' : 'down'}">${c.to} кг</b></span></div>`).join('')}
+        <small>Подобрано по вашим оценкам подходов. Поменять можно в любой момент кнопками − и +.</small></div>` : ''}
       <p class="sub">Как ощущения?</p>
       <div class="feel">${['Легко', 'Нормально', 'Тяжело'].map((t, k) => `<button data-f="${k}">${t}</button>`).join('')}</div>
       <p class="p-note" id="advice" style="min-height:20px;margin-bottom:12px"></p>
@@ -871,6 +917,144 @@
   }
 
   /* ---------- профиль ---------- */
+  /* ---------- контрольный тест раз в 8 недель ---------- */
+  const TESTS = [
+    { id: 'plank', ex: 'plank', kind: 'hold', unit: 'с', title: 'Планка: на сколько хватит',
+      hint: 'Ровная линия от головы до пяток. Нажмите «Стоп», когда таз начнёт провисать или подниматься.' },
+    { id: 'squat', ex: 'airsquat', kind: 'timed', sec: 60, unit: 'раз', title: 'Приседания за 60 секунд',
+      hint: 'Полная амплитуда: бёдра до параллели, вверху выпрямиться. Считайте повторы сами, после сигнала введите число.' },
+    { id: 'pushup', ex: 'pushup', kind: 'max', unit: 'раз', title: 'Отжимания до отказа',
+      hint: 'Без остановок, корпус ровный. Можно с колен, но в следующий раз так же. Введите, сколько получилось.' },
+    { id: 'calf', ex: 'calfraise', kind: 'max2', unit: 'раз', title: 'Подъём на носок на одной ноге',
+      hint: 'Полная амплитуда, темп: секунда вверх, секунда вниз. До отказа на каждой ноге, рукой держитесь за опору.' },
+  ];
+  const TEST_EVERY = 56; // дней
+  function testDue(p) {
+    const t = p.tests || [];
+    if (!t.length) return 'first';
+    const days = Math.floor((Date.now() - new Date(t[0].date)) / 86400000);
+    return days >= TEST_EVERY ? 'repeat' : null;
+  }
+  function testCard(p) {
+    const due = testDue(p);
+    if (!due) return '';
+    return `<button class="test-card" id="testGo"><span class="quick-min">≈ 10 мин</span>
+      <b>${due === 'first' ? 'Контрольный тест' : 'Пора повторить контрольный тест'}</b>
+      <small>${due === 'first' ? 'Четыре коротких теста покажут стартовый уровень. Через 8 недель повторим и сравним.' : 'Прошло 8 недель. Сравним с прошлым результатом.'}</small></button>`;
+  }
+  const fmtVal = (id, v) => (v == null ? '—' : id === 'plank' ? fmtTime(v) : String(v));
+  function testRows(cur, prev) {
+    const row = (label, id, a, b) => {
+      const d = a != null && b != null ? a - b : null;
+      const delta = d == null || d === 0 ? '' : `<em class="${d > 0 ? 'up' : 'down'}">${d > 0 ? '+' : '−'}${id === 'plank' ? fmtTime(Math.abs(d)) : Math.abs(d)}</em>`;
+      return `<div class="row"><span>${label}</span><span class="dose">${fmtVal(id, a)} ${delta}</span></div>`;
+    };
+    prev = prev || {};
+    return row('Планка', 'plank', cur.plank, prev.plank) + row('Приседания за минуту', 'squat', cur.squat, prev.squat) +
+      row('Отжимания', 'pushup', cur.pushup, prev.pushup) +
+      row('Носок, правая', 'calfR', cur.calfR, prev.calfR) + row('Носок, левая', 'calfL', cur.calfL, prev.calfL);
+  }
+
+  function testFlow() {
+    audioUnlock(); keepAwake(true);
+    const p = prof(), res = { date: new Date().toISOString() };
+    let k = 0, fig = null, timer = null;
+    const el = h(`<div class="player test">
+      <div class="p-top">
+        <button class="icon-btn" id="tClose" aria-label="Закрыть">${ICON.close}</button>
+        <div class="p-progress" id="tProg">${TESTS.map(() => '<i></i>').join('')}</div>
+      </div>
+      <div class="p-stage">
+        <div class="p-figure" id="tFig"><span class="p-phase" id="tPhase"></span></div>
+        <div class="p-name" id="tName"></div>
+        <p class="sub" id="tHint" style="margin:6px 0 0"></p>
+        <div class="t-ctrl" id="tCtrl"></div>
+      </div>
+    </div>`);
+    document.body.appendChild(el);
+    const $ = (id) => el.querySelector('#' + id);
+    const stop = () => { clearInterval(timer); timer = null; };
+    const close = () => { stop(); if (fig) fig.destroy(); el.remove(); keepAwake(false); try { speechSynthesis.cancel(); } catch (e) { /* */ } };
+    $('tClose').onclick = () => { close(); render(); };
+    const stepper = (id, label) => `<div class="t-step"><span>${label}</span><div><button data-d="-1" data-for="${id}">−</button>
+      <input id="${id}" type="number" inputmode="numeric" min="0" value="0"><button data-d="1" data-for="${id}">+</button></div></div>`;
+    const bindSteppers = () => el.querySelectorAll('[data-for]').forEach((b) => (b.onclick = () => {
+      const i = $(b.dataset.for); i.value = Math.max(0, (+i.value || 0) + +b.dataset.d);
+    }));
+    const next = () => { stop(); k++; if (k < TESTS.length) show(); else done(); };
+
+    function show() {
+      const T = TESTS[k], ex = EX[T.ex];
+      $('tProg').querySelectorAll('i').forEach((b, i) => (b.className = i < k ? 'done' : i === k ? 'cur' : ''));
+      if (fig) fig.destroy();
+      fig = new Figure($('tFig'), ex, { female: p.preset === 1 }); fig.play();
+      $('tPhase').textContent = `Тест ${k + 1} из ${TESTS.length}`;
+      $('tName').textContent = T.title;
+      $('tHint').textContent = T.hint;
+      say([T.title, T.hint]);
+      const c = $('tCtrl');
+      if (T.kind === 'hold') {
+        c.innerHTML = `<div class="t-big" id="tVal">0:00</div><button class="btn" id="tGo">Старт</button>`;
+        let t0 = 0, running = false;
+        $('tGo').onclick = () => {
+          if (!running) {
+            running = true; t0 = performance.now(); beep(990, 0.18); say('Старт');
+            $('tGo').textContent = 'Стоп';
+            timer = setInterval(() => { $('tVal').textContent = fmtTime(Math.floor((performance.now() - t0) / 1000)); }, 200);
+          } else {
+            stop(); running = false; res.plank = Math.floor((performance.now() - t0) / 1000);
+            beep(1180, 0.22); say('Стоп');
+            c.innerHTML = `<div class="t-big">${fmtTime(res.plank)}</div><button class="btn" id="tNext">Дальше</button>`;
+            $('tNext').onclick = next;
+          }
+        };
+      } else if (T.kind === 'timed') {
+        c.innerHTML = `<div class="t-big" id="tVal">${T.sec}</div><button class="btn" id="tGo">Старт</button>`;
+        $('tGo').onclick = () => {
+          const end = performance.now() + T.sec * 1000; let last = T.sec;
+          beep(990, 0.18); say('Старт');
+          $('tGo').disabled = true; $('tGo').textContent = 'Приседайте…';
+          timer = setInterval(() => {
+            const left = Math.max(0, Math.ceil((end - performance.now()) / 1000));
+            if (left !== last) { last = left; $('tVal').textContent = left; if (left <= 3 && left > 0) beep(660, 0.08); }
+            if (left <= 0) {
+              stop(); beep(1180, 0.3); say('Время вышло');
+              c.innerHTML = stepper('vSquat', 'Сколько получилось?') + '<button class="btn" id="tNext">Дальше</button>';
+              bindSteppers();
+              $('tNext').onclick = () => { res.squat = +$('vSquat').value || 0; next(); };
+            }
+          }, 100);
+        };
+      } else if (T.kind === 'max') {
+        c.innerHTML = stepper('vPush', 'Сколько получилось?') + '<button class="btn" id="tNext">Дальше</button>';
+        bindSteppers();
+        $('tNext').onclick = () => { res.pushup = +$('vPush').value || 0; next(); };
+      } else {
+        c.innerHTML = stepper('vR', 'Правая нога') + stepper('vL', 'Левая нога') + '<button class="btn" id="tNext">Готово</button>';
+        bindSteppers();
+        $('tNext').onclick = () => { res.calfR = +$('vR').value || 0; res.calfL = +$('vL').value || 0; next(); };
+      }
+      const skip = h('<button class="btn ghost small t-skip">Пропустить тест</button>');
+      skip.onclick = next; c.appendChild(skip);
+    }
+
+    function done() {
+      const prev = (p.tests || [])[0];
+      p.tests = [res].concat(p.tests || []); save();
+      if (fig) fig.destroy(); fig = null;
+      say('Тест завершён. Результаты сохранены.');
+      el.querySelector('.p-stage').innerHTML = `<div class="finish" style="padding-top:10px">
+        <div class="medal">${ICON.check}</div>
+        <h1 class="hello">Тест пройден</h1>
+        <p class="sub">${prev ? 'Сравнение с прошлым тестом' : 'Это ваша точка отсчёта. Через 8 недель повторим и сравним.'}</p>
+        <div class="list" style="margin:16px 0">${testRows(res, prev)}</div>
+        <button class="btn" id="tDone">Готово</button></div>`;
+      el.querySelector('.p-top').style.visibility = 'hidden';
+      $('tDone').onclick = () => { close(); tab = 'home'; render(); };
+    }
+    show();
+  }
+
   function profileScreen() {
     const p = prof();
     const hist = p.history.slice(0, 30).map((e) => {
@@ -940,6 +1124,11 @@
         ${toggleRow('vibrate', 'Вибрация', 'На Android')}
       </div>
 
+      <h3 class="section-title">Контрольный тест</h3>
+      ${(p.tests || []).length ? `<p class="seg-hint" style="margin:0 0 8px">Последний: ${new Date(p.tests[0].date).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}${p.tests.length > 1 ? ', изменения к первому тесту' : ''}</p>
+        <div class="list">${testRows(p.tests[0], p.tests.length > 1 ? p.tests[p.tests.length - 1] : null)}</div>` : '<p class="seg-hint" style="margin:0 0 8px">Ещё не проходили. Тест занимает около 10 минут.</p>'}
+      <div style="height:8px"></div><button class="btn ghost" id="testP">Пройти тест</button>
+
       <h3 class="section-title">История</h3>
       <div class="list">${hist || '<div class="empty">Здесь появятся ваши тренировки</div>'}</div>
 
@@ -970,6 +1159,7 @@
       b.querySelector('.switch').classList.toggle('on', S.settings[k]);
       if (k === 'voice' && S.settings[k]) say('Голосовые подсказки включены', true);
     }));
+    s.querySelector('#testP').onclick = testFlow;
     // выбор голоса
     const vSel = s.querySelector('#vSel');
     const fillVoices = () => {

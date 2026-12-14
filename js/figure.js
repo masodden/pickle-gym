@@ -12,7 +12,7 @@
     uaN: 4, faN: 2, uaF: -4, faF: -2,
     thN: 0, shN: 0, ftN: 90, thF: 0, shF: 0, ftF: 90,
     // масштаб сегментов (ракурс «к зрителю») и вес IK для ног
-    suaN: 1, suaF: 1, sfaN: 1, sfaF: 1, shdN: 1, shdF: 1, sftN: 1, sftF: 1, ikN: 0, ikF: 0,
+    suaN: 1, suaF: 1, sfaN: 1, sfaF: 1, shdN: 1, shdF: 1, sftN: 1, sftF: 1, ikN: 0, ikF: 0, ikaN: 0, ikaF: 0,
   };
 
   const rad = (a) => (a * Math.PI) / 180;
@@ -118,6 +118,17 @@
       j['knee' + s] = mix(j['knee' + s], r.knee);
       j['ankle' + s] = mix(j['ankle' + s], r.ankle);
       j['toe' + s] = add(j['ankle' + s], p['ft' + s], L.ft * p['sft' + s]);
+    });
+    // IK рук: кисть упирается в точку (пол, стена, скамья); вес ikaN / ikaF
+    const ika = (ex && ex.ikArm) || {};
+    ['N', 'F'].forEach((s) => {
+      const w = p['ika' + s];
+      if (!ika[s] || w <= 0) return;
+      const r = ik2(j['shoulder' + s], ika[s].at, L.ua, L.fa, ika[s].pref || [0, 1]);
+      const mix = (u, v) => [u[0] + (v[0] - u[0]) * w, u[1] + (v[1] - u[1]) * w];
+      j['elbow' + s] = mix(j['elbow' + s], r.mid);
+      j['wrist' + s] = mix(j['wrist' + s], r.end);
+      j['hand' + s] = add(j['wrist' + s], p['hd' + s], L.hd * p['shd' + s]);
     });
     // хват двумя руками: дальняя рука тянется к ближней кисти
     const g = ex && ex.grip;
@@ -242,7 +253,7 @@
       P.shF = mk(this.layerFar, skin('legs', true));
       P.shortsF = mk(this.layerFar, fr ? 'shorts' : 'far shorts');
       P.shoeF = mk(this.layerFar, fr ? 'shoe' : 'far shoe');
-      const armLayer = fr ? this.layerFront : this.layerFar;
+      const armLayer = fr || this.ex.farArmFront ? this.layerFront : this.layerFar;
       P.uaF = mk(armLayer, skin('arms', true));
       P.faF = mk(armLayer, skin('arms', true));
       P.hdF = mk(armLayer, fr ? 'skin' : 'far skin');
@@ -267,6 +278,8 @@
       P.uaN = mk(this.layerFront, skin('arms'));
       P.faN = mk(this.layerFront, skin('arms'));
       P.hdN = mk(this.layerFront, 'skin');
+      // помогающая рука поверх рабочей (растяжки, где вторая рука прижимает кисть)
+      if (this.ex.farArmFront) ['uaF', 'faF', 'hdF'].forEach((k) => this.layerFront.appendChild(P[k]));
       this.cable = el('line', { class: 'fx-cable' }, this.layerBack);
       this.dbN = this.makeDumbbell(this.layerFront);
       this.dbF = this.makeDumbbell(this.layerFar, true);

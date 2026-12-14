@@ -324,3 +324,34 @@ a.btn { text-decoration: none; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+
+/* оценка подхода */
+.rate:empty { display: none; }
+.rate { display: grid; gap: 6px; animation: screenIn 0.3s var(--ease) both; }
+.rate small { font-size: 12px; color: var(--muted); }
+.rate div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.rate button { padding: 9px 4px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); font-weight: 700; font-size: 13px; transition: all 0.2s; }
+.rate button.on { background: var(--lime); color: var(--lime-ink); border-color: var(--lime); }
+.wchanges { text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 14px 16px; margin: 12px 0; display: grid; gap: 8px; font-size: 14px; }
+.wchanges > div { display: flex; justify-content: space-between; gap: 10px; }
+.wchanges b.up { color: var(--lime); } .wchanges b.down { color: var(--coral); }
+.wchanges small { color: var(--muted); font-size: 12px; }
+
+/* контрольный тест */
+.test-card { display: grid; gap: 4px; text-align: left; width: 100%; margin-top: 14px; padding: 16px; border-radius: 20px;
+  background: linear-gradient(135deg, rgba(62, 230, 196, 0.16), rgba(212, 255, 58, 0.08)); border: 1px solid rgba(62, 230, 196, 0.35); position: relative; }
+.test-card b { font-size: 16px; } .test-card small { color: var(--muted); font-size: 13px; line-height: 1.4; }
+.test-card .quick-min { position: absolute; right: 14px; top: 14px; }
+.t-ctrl { display: grid; gap: 10px; margin-top: 16px; }
+.t-big { font-size: 56px; font-weight: 800; text-align: center; letter-spacing: -1px; font-variant-numeric: tabular-nums; }
+.t-step { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 8px 8px 8px 16px; }
+.t-step > span { font-weight: 700; }
+.t-step div { display: flex; align-items: center; gap: 6px; }
+.t-step button { width: 44px; height: 44px; border-radius: 12px; background: var(--surface-3); font-size: 22px; font-weight: 700; }
+.t-step input { width: 64px; text-align: center; font: inherit; font-size: 22px; font-weight: 800; background: transparent; color: var(--text); border: none; }
+.t-skip { margin-top: 2px; }
+.dose em { font-style: normal; font-weight: 700; margin-left: 4px; }
+.dose em.up { color: var(--lime); } .dose em.down { color: var(--coral); }
+.player.test .p-stage { overflow-y: auto; }
+.t-step input::-webkit-outer-spin-button, .t-step input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.t-step input { -moz-appearance: textfield; appearance: textfield; }
