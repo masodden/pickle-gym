@@ -251,7 +251,19 @@ a.btn { text-decoration: none; }
 .weight { display: flex; align-items: center; justify-content: space-between; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 6px; }
 .weight button { width: 38px; height: 38px; border-radius: 12px; background: var(--surface-3); font-size: 20px; font-weight: 700; }
 .weight span { font-weight: 800; font-size: 17px; }
+.weight span { text-align: center; line-height: 1.1; }
 .weight span small { color: var(--muted); font-weight: 600; font-size: 13px; }
+.weight span em { display: block; font-style: normal; color: var(--muted); font-weight: 600; font-size: 11px; margin-top: 2px; }
+.voice-card { padding: 14px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; display: grid; gap: 10px; }
+.voice-card .l { display: grid; }
+.voice-card .l small { color: var(--muted); font-size: 13px; }
+.voice-card .seg { margin: 0; }
+.voice-pick { display: flex; gap: 8px; align-items: center; }
+.voice-pick select { flex: 1 1 auto; width: 100%; min-width: 0; background: var(--surface-3); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 11px 12px; font: inherit; font-size: 14px; }
+.voice-pick .btn { width: auto; flex: none; }
+.voice-help { font-size: 13px; color: var(--muted); }
+.voice-help summary { color: var(--teal); cursor: pointer; font-weight: 600; }
+.voice-help p { margin: 8px 0 0; line-height: 1.45; }
 .p-note { font-size: 13px; color: var(--muted); }
 
 .p-controls { display: grid; grid-template-columns: 54px 1fr 54px; gap: 10px; align-items: center; }

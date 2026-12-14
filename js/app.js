@@ -22,7 +22,7 @@
     return {
       v: 1, active: 'p1',
       profiles: { p1: freshProfile('p1', '', 0) },
-      settings: { beep: true, voice: true, countVoice: false, vibrate: true, tempo: 1, remind: { days: [1, 3, 5], time: '18:00', nudge: false } },
+      settings: { beep: true, voice: true, explain: true, voiceName: '', voiceRate: 1, countVoice: false, vibrate: true, tempo: 1, remind: { days: [1, 3, 5], time: '18:00', nudge: false } },
     };
   }
   let S;
@@ -31,7 +31,7 @@
   if (S.profiles.p2 && !S.profiles.p2.history.length && /^(Профиль 2)?$/.test(S.profiles.p2.name)) {
     delete S.profiles.p2; if (S.active === 'p2') S.active = 'p1';
   }
-  S.settings = Object.assign({ tempo: 1, remind: { days: [1, 3, 5], time: '18:00', nudge: false } }, S.settings);
+  S.settings = Object.assign({ tempo: 1, explain: true, voiceName: '', voiceRate: 1, remind: { days: [1, 3, 5], time: '18:00', nudge: false } }, S.settings);
   const save = () => {
     try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* хранилище недоступно */ }
     syncMeta();
@@ -79,13 +79,33 @@
     g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + dur);
     o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime + dur + 0.02);
   }
+  /* Голос берётся из системы телефона. Выбираем лучший русский: «улучшенные»,
+   * нейросетевые и онлайн-голоса звучат заметно естественнее стандартных. */
+  let voices = [];
+  function loadVoices() {
+    try { voices = speechSynthesis.getVoices().filter((v) => /^ru/i.test(v.lang)); } catch (e) { voices = []; }
+  }
+  const voiceScore = (v) =>
+    (/natural|neural|online|premium|enhanced|улучш|wavenet/i.test(v.name) ? 10 : 0) +
+    (/google|microsoft|milena|милена|yuri|юрий|svetlana|светлана|dmitry|дмитрий/i.test(v.name) ? 3 : 0) +
+    (v.localService === false ? 1 : 0);
+  function currentVoice() {
+    if (!voices.length) loadVoices();
+    return voices.find((v) => v.name === S.settings.voiceName) || voices.slice().sort((a, b) => voiceScore(b) - voiceScore(a))[0] || null;
+  }
+  if ('speechSynthesis' in window) {
+    loadVoices();
+    speechSynthesis.addEventListener && speechSynthesis.addEventListener('voiceschanged', () => { loadVoices(); if (window.PG.onVoices) window.PG.onVoices(); });
+  }
+  /* Текст для синтеза: диапазоны и градусы словами. */
+  const speakable = (t) => t.replace(/(\d+)\s*[–-]\s*(\d+)/g, '$1 до $2').replace(/°/g, ' градусов').replace(/[«»]/g, '');
   function say(text, force) {
     if ((!S.settings.voice && !force) || !('speechSynthesis' in window)) return;
     try {
       speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = 'ru-RU'; u.rate = 1.05;
-      const v = speechSynthesis.getVoices().find((x) => x.lang && x.lang.startsWith('ru'));
+      const u = new SpeechSynthesisUtterance(speakable(text));
+      u.lang = 'ru-RU'; u.rate = S.settings.voiceRate || 1;
+      const v = currentVoice();
       if (v) u.voice = v;
       speechSynthesis.speak(u);
     } catch (e) { /* без голоса */ }
@@ -123,6 +143,18 @@
   function kgFor(p, ex) {
     if (!ex.kg) return null;
     return p.weights[ex.id] != null ? p.weights[ex.id] : ex.kg[p.preset] != null ? ex.kg[p.preset] : ex.kg[0];
+  }
+  /* Что значит число: вес каждой гантели, одной гантели или груз на блоке. */
+  function kgWhat(ex) {
+    if (ex.tool && ex.tool.cable) return 'на блоке';
+    if (ex.pair) return 'каждая гантель';
+    return 'одна гантель';
+  }
+  function kgSpeech(ex, kg) {
+    const n = String(kg).replace('.', ',');
+    if (ex.tool && ex.tool.cable) return `${n} килограмм на блоке.`;
+    if (ex.pair) return `Гантели по ${n} килограмм в каждой руке.`;
+    return `Гантель ${n} килограмм.`;
   }
   const kgStep = (kg) => (kg < 5 ? 0.5 : kg < 20 ? 1 : 2.5);
   function doseText(ex, level, key) {
@@ -269,7 +301,7 @@
     document.body.append(back, sh);
     Q.list.forEach((id) => sh.querySelector('#ql').appendChild(exRow(EX[id], 'normal', k)));
     const close = () => { sh.classList.add('closing'); back.classList.add('closing'); setTimeout(() => { sh.remove(); back.remove(); }, 280); };
-    back.onclick = close;
+    back.onclick = close; sheetSwipe(sh, back, close);
     sh.querySelector('#qs').onclick = () => { sh.remove(); back.remove(); startWorkout(k, 'normal'); };
   }
 
@@ -350,6 +382,35 @@
     const t = d === 0 ? 'Сегодня силовая уже была.' : 'Вчера была силовая.';
     return `<p class="warn">${t} Мышцам нужен день на восстановление, лучше сделать 10-минутку для рук или отдохнуть.</p>`;
   }
+  /* Лист закрывается свайпом вниз: за верхний край или когда содержимое прокручено к началу. */
+  function sheetSwipe(sh, back, close) {
+    let y0 = null, dy = 0, t0 = 0, drag = false;
+    sh.addEventListener('touchstart', (e) => {
+      if (sh.scrollTop > 2 && !e.target.closest('.grabber')) return;
+      y0 = e.touches[0].clientY; dy = 0; t0 = Date.now(); drag = false;
+    }, { passive: true });
+    sh.addEventListener('touchmove', (e) => {
+      if (y0 == null) return;
+      dy = e.touches[0].clientY - y0;
+      if (!drag && dy < 6) { if (dy < 0) y0 = null; return; }
+      drag = true;
+      if (e.cancelable) e.preventDefault();
+      sh.style.animation = 'none'; sh.style.transition = 'none';
+      sh.style.transform = `translateY(${Math.max(0, dy)}px)`;
+      back.style.opacity = String(Math.max(0.2, 1 - dy / 500));
+    }, { passive: false });
+    const end = () => {
+      if (y0 == null) return;
+      y0 = null;
+      if (!drag) return;
+      const fast = dy / Math.max(1, Date.now() - t0) > 0.6;
+      if (dy > 110 || (fast && dy > 30)) { sh.style.animation = ''; sh.style.transition = ''; back.style.opacity = ''; close(); return; }
+      sh.style.transition = 'transform .25s var(--ease)'; sh.style.transform = ''; back.style.opacity = '';
+    };
+    sh.addEventListener('touchend', end);
+    sh.addEventListener('touchcancel', end);
+  }
+
   function howItWorks() {
     const back = h('<div class="sheet-back"></div>');
     const sh = h(`<div class="sheet"><div class="grabber"></div>
@@ -372,6 +433,7 @@
     document.body.append(back, sh);
     const close = () => { sh.classList.add('closing'); back.classList.add('closing'); setTimeout(() => { sh.remove(); back.remove(); }, 280); };
     back.onclick = close; sh.querySelector('#ok').onclick = close;
+    sheetSwipe(sh, back, close);
   }
 
   function exRow(ex, level, key) {
@@ -411,7 +473,7 @@
         <div class="speed"><button data-s="0.5">0.5×</button><button data-s="1" class="on">1×</button></div>
       </div>
       <h2>${esc(ex.name)}</h2>
-      <div class="meta"><span>${esc(ex.equip)}</span><span><b>${doseText(ex, level, key)}</b></span>${ex.perSide ? '<span>на каждую сторону</span>' : ''}</div>
+      <div class="meta"><span>${esc(ex.equip)}</span><span><b>${doseText(ex, level, key)}</b></span>${ex.perSide ? '<span>на каждую сторону</span>' : ''}${kgFor(prof(), ex) != null ? `<span><b>${kgFor(prof(), ex)} кг</b> ${kgWhat(ex)}</span>` : ''}</div>
       <ol class="steps">${ex.cues.map((c) => `<li>${esc(c)}</li>`).join('')}</ol>
       <h3 class="section-title">Частые ошибки</h3>
       <div class="mistakes">${ex.mistakes.map((m) => `<span>${esc(m)}</span>`).join('')}</div>
@@ -429,9 +491,7 @@
       setTimeout(() => { f.destroy(); sh.remove(); back.remove(); if (onClose) onClose(); }, 280);
     };
     back.onclick = close; sh.querySelector('#ok').onclick = close;
-    let y0 = null;
-    sh.addEventListener('touchstart', (e) => { if (sh.scrollTop <= 0) y0 = e.touches[0].clientY; }, { passive: true });
-    sh.addEventListener('touchend', (e) => { if (y0 != null && e.changedTouches[0].clientY - y0 > 90) close(); y0 = null; });
+    sheetSwipe(sh, back, close);
   }
 
   /* ---------- плеер тренировки ---------- */
@@ -445,7 +505,7 @@
       const [sets, target, rest] = planScheme(key, ex, level);
       return { ex, sets, target, rest, status: 'todo', full: true, setsDone: 0 };
     });
-    P = { key, level, items, i: 0, set: 1, side: 1, rep: 0, phase: 'ready', paused: false, started: Date.now(), timer: null, deadline: 0, remain: 0, fig: null, el: null };
+    P = { key, level, items, i: 0, set: 1, side: 1, rep: 0, phase: 'ready', paused: false, started: Date.now(), timer: null, deadline: 0, remain: 0, fig: null, el: null, told: {}, warned: {} };
     keepAwake(true);
     buildPlayer();
     gotoReady(0, PROGRAM[key].extra ? 5 : 10);
@@ -524,7 +584,7 @@
   function weightUI() {
     const it = P.items[P.i], p = prof(), kg = kgFor(p, it.ex);
     q('pW').style.display = kg == null ? 'none' : '';
-    if (kg != null) q('wVal').innerHTML = `${kg} <small>кг${it.ex.pair ? ' × 2' : ''}</small>`;
+    if (kg != null) q('wVal').innerHTML = `${kg} <small>кг</small><em>${kgWhat(it.ex)}</em>`;
   }
   function changeKg(dir) {
     const it = P.items[P.i], p = prof();
@@ -579,7 +639,7 @@
     if (on) { if (P.fig) P.fig.pause(); }
     else {
       P.deadline = performance.now() + P.remain * 1000;
-      if (P.fig && (P.phase === 'work' || P.phase === 'ready')) P.fig.play();
+      if (P.fig) P.fig.play();
     }
     mainButton();
   }
@@ -620,8 +680,24 @@
     phaseLabel(i === 0 ? 'Приготовьтесь' : 'Далее');
     weightUI(); renderNote(); updateProgress(); mainButton();
     const kg = kgFor(prof(), it.ex);
-    say(`${i === 0 ? '' : 'Далее. '}${it.ex.name}. ${it.sets > 1 ? it.sets + ' ' + plural(it.sets, 'подход', 'подхода', 'подходов') + '. ' : ''}${kg ? kg + ' килограмм.' : ''}`);
+    let text = `${i === 0 ? '' : 'Далее. '}${it.ex.name}. ${it.sets > 1 ? it.sets + ' ' + plural(it.sets, 'подход', 'подхода', 'подходов') + '. ' : ''}${kg ? kgSpeech(it.ex, kg) : ''}`;
+    if (S.settings.voice && S.settings.explain && !P.told[it.ex.id]) {
+      P.told[it.ex.id] = true;
+      text += ' Как делать. ' + it.ex.cues.join(' ');
+      // нет пауз внутри упражнения: ошибки называем сразу
+      if (it.sets === 1 && !it.ex.perSide) { text += ' ' + mistakesText(it.ex); P.warned[it.ex.id] = true; }
+      sec = Math.max(sec, Math.ceil(speakable(text).length / 13 / (S.settings.voiceRate || 1)) + 3);
+    }
+    say(text);
     runTimer(sec, (left) => setRing(left / sec, Math.ceil(left), 'сек'), () => startWork());
+  }
+
+  const mistakesText = (ex) => 'Частые ошибки: ' + ex.mistakes.map((m) => m.toLowerCase()).join(', ') + '.';
+  /* В первой паузе упражнения (отдых или смена стороны) напоминаем об ошибках. */
+  function warnOnce(prefix) {
+    const it = P.items[P.i];
+    if (S.settings.explain && !P.warned[it.ex.id]) { P.warned[it.ex.id] = true; say(prefix + ' ' + mistakesText(it.ex)); return; }
+    say(prefix);
   }
 
   /* Работа: повторы считаются по циклу анимации, время — таймером */
@@ -657,10 +733,11 @@
     if (early && it.ex.type === 'reps' && P.rep < it.target) it.full = false;
     beep(1180, 0.22); buzz([30, 60, 30]);
     if (it.ex.perSide && P.side === 1) {
-      P.side = 2; P.phase = 'switch'; P.fig.pause();
+      P.side = 2; P.phase = 'switch'; P.fig.onCycle = null;
       phaseLabel('Смена стороны', true); renderNote(); mainButton();
-      say('Смена стороны');
-      runTimer(5, (left) => setRing(left / 5, Math.ceil(left), 'сек', true), () => startWork());
+      const sw = S.settings.explain && !P.warned[it.ex.id] ? 15 : 10;
+      warnOnce('Смена стороны.');
+      runTimer(sw, (left) => setRing(left / sw, Math.ceil(left), 'сек', true), () => startWork());
       return;
     }
     it.setsDone = P.set; updateProgress();
@@ -676,10 +753,10 @@
   }
 
   function rest(sec, then) {
-    P.phase = 'rest'; P.fig.pause(); P.restTotal = sec;
+    P.phase = 'rest'; P.restTotal = sec; // фигурка продолжает показывать движение
     phaseLabel('Отдых', true);
     q('pSub').innerHTML = subText(); renderNote(); mainButton();
-    say(`Отдых ${sec} секунд`);
+    warnOnce(`Отдых ${sec} секунд.`);
     runTimer(sec, (left) => setRing(left / P.restTotal, Math.ceil(left), 'отдых', true), then);
   }
 
@@ -701,7 +778,9 @@
       <button class="btn ghost" id="c3">Выйти без сохранения</button></div></div>`);
     document.body.append(back, sh);
     const close = () => { sh.remove(); back.remove(); };
-    back.onclick = sh.querySelector('#c1').onclick = () => { close(); setPaused(false); };
+    const resume = () => { close(); setPaused(false); };
+    back.onclick = sh.querySelector('#c1').onclick = resume;
+    sheetSwipe(sh, back, () => { sh.classList.add('closing'); back.classList.add('closing'); setTimeout(resume, 280); });
     sh.querySelector('#c2').onclick = () => { close(); finish(); };
     sh.querySelector('#c3').onclick = () => { close(); teardown(); render(); };
   }
@@ -824,7 +903,19 @@
       <h3 class="section-title">Звук и подсказки</h3>
       <div class="list">
         ${toggleRow('beep', 'Звуковые сигналы', 'Счёт повторов и конец отдыха')}
-        ${toggleRow('voice', 'Голосовые подсказки', 'Название упражнения и отдых')}
+        ${toggleRow('voice', 'Голосовые подсказки', 'Название упражнения, вес и отдых')}
+        ${toggleRow('explain', 'Объяснять технику', 'Перед упражнением, а в паузе — частые ошибки')}
+        <div class="voice-card">
+          <div class="l"><b>Голос</b><small>Голоса берутся из настроек телефона</small></div>
+          <div class="voice-pick"><select id="vSel"></select><button class="btn ghost small" id="vTest">Проверить</button></div>
+          <div class="seg" id="vRate"><span class="thumb"></span>
+            <button data-r="0.9">Медленнее</button><button data-r="1">Обычно</button><button data-r="1.1">Быстрее</button></div>
+          <details class="voice-help"><summary>Как включить более живой голос</summary>
+            <p><b>iPhone:</b> Настройки → Универсальный доступ → Устный контент → Голоса → Русский. Скачайте «Милена (улучшенный)» или «Юрий (улучшенный)», затем выберите его здесь.</p>
+            <p><b>Android:</b> Настройки → Специальные возможности (или Система → Язык) → Синтез речи → Google. Установите русские голосовые данные и выберите голос высокого качества.</p>
+            <p>После установки перезапустите приложение, новый голос появится в списке.</p>
+          </details>
+        </div>
         ${toggleRow('countVoice', 'Считать вслух', 'Голос называет каждый повтор')}
         ${toggleRow('vibrate', 'Вибрация', 'На Android')}
       </div>
@@ -859,6 +950,28 @@
       b.querySelector('.switch').classList.toggle('on', S.settings[k]);
       if (k === 'voice' && S.settings[k]) say('Голосовые подсказки включены', true);
     }));
+    // выбор голоса
+    const vSel = s.querySelector('#vSel');
+    const fillVoices = () => {
+      loadVoices();
+      const cur = currentVoice();
+      vSel.innerHTML = voices.length
+        ? voices.slice().sort((a, b) => voiceScore(b) - voiceScore(a)).map((v) => `<option value="${esc(v.name)}"${cur && v.name === cur.name ? ' selected' : ''}>${esc(v.name)}</option>`).join('')
+        : '<option>Голос телефона по умолчанию</option>';
+      vSel.disabled = !voices.length;
+    };
+    fillVoices();
+    window.PG.onVoices = () => { if (document.body.contains(vSel)) fillVoices(); };
+    vSel.onchange = () => { S.settings.voiceName = vSel.value; save(); say('Привет! Так я буду подсказывать на тренировке.', true); };
+    s.querySelector('#vTest').onclick = () => say('Гоблет-присед. Три подхода. Держите гантель вертикально у груди, локти вниз.', true);
+    const vr = s.querySelector('#vRate');
+    const setR = (r) => {
+      const bs = [...vr.querySelectorAll('button')], idx = Math.max(0, bs.findIndex((b) => +b.dataset.r === r));
+      bs.forEach((b, i) => b.classList.toggle('on', i === idx));
+      vr.querySelector('.thumb').style.transform = `translateX(${idx * 100}%)`;
+    };
+    setR(S.settings.voiceRate || 1);
+    vr.querySelectorAll('button').forEach((b) => (b.onclick = () => { S.settings.voiceRate = +b.dataset.r; save(); setR(S.settings.voiceRate); say('Так нормально?', true); }));
     // напоминания
     const R = S.settings.remind;
     const updCal = () => { s.querySelector('#gcal').href = gcalUrl(R); };
