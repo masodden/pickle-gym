@@ -7,7 +7,7 @@
   const ballSvg = () => '<svg class="brand-dot" viewBox="0 0 100 100" aria-hidden="true">' + BALL.replace(/pgBall/g, 'pgBall' + ++ballN) + '</svg>';
 
 
-  const { EX, PROGRAM, ORDER, schemeFor, planScheme, weekLevel, Figure } = window.PG;
+  const { EX, PROGRAM, ORDER, schemeFor, planScheme, weekLevel, Figure, bodyMap, muscleNames } = window.PG;
   const mainHist = (p) => p.history.filter((e) => ORDER.includes(e.w));
   const KEY = 'pickle-gym.v1';
   const LEVELS = { easy: 'Легко', normal: 'Нормально', hard: 'Сложно' };
@@ -547,6 +547,16 @@
   }
 
   /* ---------- лист «как делать» ---------- */
+  /* Какие мышцы работают: схема спереди и со спины + подписи. */
+  function musclesBlock(ex) {
+    const n = muscleNames(ex);
+    if (!n.main.length) return '';
+    const chips = (l, cls) => `<div class="mchips ${cls}">${l.map((x) => `<span>${esc(x)}</span>`).join('')}</div>`;
+    return `<div class="muscles"><div class="mmap">${bodyMap(ex)}</div><div>
+      <small>${ex.stretch ? 'Растягиваются' : 'Работают'}</small>${chips(n.main, 'main')}
+      ${n.help.length ? `<small>${ex.stretch ? 'Также' : 'Помогают'}</small>${chips(n.help, 'help')}` : ''}</div></div>`;
+  }
+
   function openExercise(ex, level, onClose, key) {
     const back = h('<div class="sheet-back"></div>');
     const sh = h(`<div class="sheet" role="dialog" aria-label="${esc(ex.name)}">
@@ -556,6 +566,7 @@
       </div>
       <h2>${esc(ex.name)}</h2>
       <div class="meta"><span>${esc(ex.equip)}</span><span><b>${doseText(ex, level, key)}</b></span>${ex.perSide ? '<span>на каждую сторону</span>' : ''}${kgFor(prof(), ex) != null ? `<span><b>${kgFor(prof(), ex)} кг</b> ${kgWhat(ex)}</span>` : ''}</div>
+      ${musclesBlock(ex)}
       <ol class="steps">${ex.cues.map((c) => `<li>${esc(c)}</li>`).join('')}</ol>
       <h3 class="section-title">Частые ошибки</h3>
       <div class="mistakes">${ex.mistakes.map((m) => `<span>${esc(m)}</span>`).join('')}</div>
@@ -603,6 +614,7 @@
         <div class="p-figure" id="pFig">
           <button class="icon-btn help" id="pHelp" aria-label="Как делать">${ICON.help}</button>
           <span class="p-phase" id="pPhase"></span>
+          <button class="p-map" id="pMap" aria-label="Какие мышцы работают"></button>
         </div>
         <div class="p-name" id="pName"></div>
         <div class="p-sub" id="pSub"></div>
@@ -629,6 +641,7 @@
     P.el = el;
     const $ = (id) => el.querySelector('#' + id);
     $('pClose').onclick = confirmExit;
+    $('pMap').onclick = () => $('pHelp').click();
     $('pHelp').onclick = () => {
       const was = P.paused; setPaused(true);
       openExercise(P.items[P.i].ex, P.level, () => { if (!was) setPaused(false); }, P.key);
@@ -645,6 +658,8 @@
     if (P.fig && P.fig.ex === ex) return;
     if (P.fig) P.fig.destroy();
     P.fig = new Figure(q('pFig'), ex, { female: prof().preset === 1, speed: S.settings.tempo || 1 });
+    q('pMap').innerHTML = (ex.muscles || []).length ? bodyMap(ex) : '';
+    q('pMap').style.display = (ex.muscles || []).length ? '' : 'none';
     P.fig.svg.style.animation = 'screenIn .4s var(--ease) both';
   }
 
@@ -733,6 +748,7 @@
     if (P.paused) { b.innerHTML = ICON.play.replace('currentColor', '#11140a') + 'Продолжить'; b.onclick = () => setPaused(false); return; }
     if (P.phase === 'ready') {
       b.textContent = 'Начать сейчас'; b.onclick = () => startWork();
+      ex.appendChild(btnSmall('Пауза', () => setPaused(true)));
       ex.appendChild(btnSmall('Как делать', () => q('pHelp').click()));
     } else if (P.phase === 'work') {
       const it = P.items[P.i];
@@ -741,9 +757,11 @@
       ex.appendChild(btnSmall('Пауза', () => setPaused(true)));
     } else if (P.phase === 'rest') {
       b.textContent = 'Пропустить отдых'; b.onclick = () => { stopTimer(); P.onEnd(); };
+      ex.appendChild(btnSmall('Пауза', () => setPaused(true)));
       ex.appendChild(btnSmall('+15 секунд', () => { P.deadline += 15000; P.restTotal += 15; }));
     } else if (P.phase === 'switch') {
       b.textContent = 'Готов'; b.onclick = () => { stopTimer(); P.onEnd(); };
+      ex.appendChild(btnSmall('Пауза', () => setPaused(true)));
     }
   }
   const btnSmall = (t, fn) => { const x = h(`<button class="btn ghost small">${t}</button>`); x.onclick = fn; return x; };
@@ -770,7 +788,8 @@
       P.told[it.ex.id] = true;
       text.push(VP.how(it.ex));
       // нет пауз внутри упражнения: ошибки называем сразу
-      if (it.sets === 1 && !it.ex.perSide) { text.push(mistakesText(it.ex)); P.warned[it.ex.id] = true; }
+      // растяжка: смена стороны короткая (5 с), поэтому ошибки называем сразу
+      if (it.sets === 1 && (!it.ex.perSide || it.ex.stretch)) { text.push(mistakesText(it.ex)); P.warned[it.ex.id] = true; }
       sec = Math.max(sec, Math.ceil(sayLength(text)) + 3);
     }
     say(text);
@@ -846,7 +865,7 @@
     if (it.ex.perSide && P.side === 1) {
       P.side = 2; P.phase = 'switch'; P.fig.onCycle = null;
       phaseLabel('Смена стороны', true); renderNote(); mainButton();
-      const sw = S.settings.explain && !P.warned[it.ex.id] ? 15 : 10;
+      const sw = it.ex.stretch ? 5 : S.settings.explain && !P.warned[it.ex.id] ? 15 : 10;
       warnOnce(VOICE.P.switchSide);
       runTimer(sw, (left) => setRing(left / sw, Math.ceil(left), 'сек', true), () => startWork());
       return;

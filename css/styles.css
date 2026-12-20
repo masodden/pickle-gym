@@ -207,37 +207,49 @@ a.btn { text-decoration: none; }
 .fx-prop-line { stroke: #2a3144; stroke-linecap: round; }
 .fx-beam { stroke: #1d2232; stroke-width: 7; stroke-linecap: round; }
 .fx-pulley { fill: #39425a; stroke: #4a5470; stroke-width: 2; }
+.fx-prop-far { fill: #191d29; }
+.fx-top-card { fill: rgba(255, 255, 255, 0.03); stroke: rgba(255, 255, 255, 0.08); stroke-width: 1; }
+.fx-top-label { fill: #6f7891; font: 600 7px system-ui, sans-serif; }
+.fx-top-post { fill: #4a5470; }
+.fx-top-arrow { fill: none; stroke: rgba(62, 230, 196, 0.6); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.fx-top-cable { stroke: #8a94ad; stroke-width: 1.2; stroke-dasharray: 2 2; }
+.fx-top-body { fill: #c9d2e6; }
+.fx-top-head { fill: #e9edf6; }
+.fx-top-arm { stroke: #e9edf6; stroke-width: 3; stroke-linecap: round; }
+.fx-top-hand { fill: #8e9ab4; }
 .fx-mat { fill: #1f6158; }
 .fx-cable { stroke: #8a94ad; stroke-width: 1.6; stroke-dasharray: 3 3; }
 .fx-bar { stroke: #c7cede; stroke-width: 7; stroke-linecap: round; }
-.fx-limb, .fx-torso, .fx-foot { stroke-linecap: round; stroke-linejoin: round; fill: none; }
-.fx-limb { stroke: #e9edf6; }
-.fx-limb.arm { stroke-width: 8.5; }
-.fx-limb.leg { stroke-width: 11; }
-.fx-limb.far { stroke: #59627a; }
-.fx-limb.focus { stroke: var(--lime); }
-.fx-limb.far.focus { stroke: var(--lime-dim); }
-.fx-torso { stroke: #e9edf6; stroke-width: 16; }
-.fx-torso.focus { stroke: var(--lime); }
-.fx-foot { stroke: #e9edf6; stroke-width: 7; }
-.fx-foot.far { stroke: #59627a; }
-.fx-head { fill: #e9edf6; }
 .fx-part { stroke: #141821; stroke-width: 1.4; stroke-linejoin: round; }
 .fx-part.skin, .fx-skin-flat { fill: #e9edf6; }
 .fx-part.shirt { fill: #c9d2e6; }
-.fx-part.focus { fill: var(--lime); }
 .fx-part.shorts { fill: #3d4866; }
 .fx-part.shoe { fill: var(--teal); }
 .fx-part.far.skin { fill: #6b748c; }
-.fx-part.far.focus { fill: var(--lime-dim); }
 .fx-part.far.shorts { fill: #283049; }
 .fx-part.far.shoe { fill: #1f7a69; }
 .fx-hair { fill: #2b3245; }
 .fx-eye { fill: #1a1f2c; }
-.fx-db-plate { fill: var(--coral); }
-.fx-db.far .fx-db-plate { fill: #9c4a37; }
-.fx-db-hub { fill: #2a1a16; }
-.fx-paddle-face { fill: var(--coral); stroke: #141821; stroke-width: 1.4; }
+.fx-db-plate { fill: #8e9ab4; stroke: #141821; stroke-width: 1.2; }
+.fx-db.far .fx-db-plate { fill: #556079; }
+.fx-db-hub { fill: #c9d1e2; }
+.fx-paddle-face { fill: #7c8cff; stroke: #141821; stroke-width: 1.4; }
+/* мышцы: рельеф и подсветка работающих (как на табличках тренажёров) */
+.fx-m { stroke: none; }
+.fx-m.m-relief { fill: #d2d9e8; }
+.fx-m.m-relief.far { fill: #5f6880; }
+.fx-m.m-main { fill: #ff4a3d; fill-opacity: calc(0.62 + 0.38 * var(--fx, 1)); }
+.fx-m.m-main.far { fill: #b8372d; }
+.fx-m.m-help { fill: #ffa53d; fill-opacity: 0.88; }
+.fx-m.m-help.far { fill: #a86c2a; }
+.fx-ear { fill: #cdd4e4; }
+.fx-brow { fill: none; stroke: #2b3245; stroke-width: 1.3; stroke-linecap: round; }
+.bodymap { display: block; width: 100%; height: 100%; }
+.bm-body { fill: #3a4258; }
+.bm-hair { fill: #2b3245; }
+.bm-m { fill: #4d576f; }
+.bm-main { fill: #ff4a3d; }
+.bm-help { fill: #ffa53d; }
 .fx-paddle-grip { fill: #2b3245; }
 
 /* ---------- лист с деталями упражнения ---------- */
@@ -262,6 +274,12 @@ a.btn { text-decoration: none; }
 .steps { counter-reset: s; list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 10px; }
 .steps li { counter-increment: s; display: grid; grid-template-columns: 28px 1fr; gap: 10px; align-items: start; font-size: 15px; }
 .steps li::before { content: counter(s); width: 26px; height: 26px; border-radius: 50%; background: var(--surface-3); display: grid; place-items: center; font-size: 13px; font-weight: 800; color: var(--lime); }
+.muscles { display: flex; gap: 14px; align-items: center; background: var(--surface-2); border-radius: var(--radius-sm); padding: 10px 14px 10px 8px; margin: 14px 0 4px; }
+.muscles .mmap { width: 92px; height: 106px; flex: none; }
+.muscles small { display: block; font-size: 11px; font-weight: 800; letter-spacing: 0.6px; text-transform: uppercase; color: var(--muted); margin: 2px 0 6px; }
+.mchips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.mchips span { font-size: 13px; font-weight: 600; padding: 4px 9px; border-radius: 9px; background: rgba(255, 74, 61, 0.14); color: #ff8f84; }
+.mchips.help span { background: rgba(255, 165, 61, 0.13); color: #ffc27a; }
 .mistakes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .mistakes span { font-size: 13px; padding: 6px 10px; border-radius: 10px; background: rgba(255, 122, 89, 0.12); color: #ffb39f; }
 
@@ -284,6 +302,7 @@ a.btn { text-decoration: none; }
 .p-stage { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .p-figure { flex: 1; min-height: 180px; position: relative; border-radius: 26px; margin: 14px 0 10px; background: radial-gradient(70% 70% at 50% 85%, rgba(212, 255, 58, 0.07), transparent 70%), var(--surface); border: 1px solid var(--line); overflow: hidden; }
 .p-figure .help { position: absolute; left: 10px; top: 10px; }
+.p-map { position: absolute; left: 10px; bottom: 10px; z-index: 2; width: 78px; height: 90px; padding: 5px; border: 0; border-radius: 14px; background: rgba(11, 13, 18, 0.6); cursor: pointer; }
 .p-phase { position: absolute; right: 12px; top: 12px; font-size: 12px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; padding: 6px 10px; border-radius: 10px; background: rgba(212, 255, 58, 0.14); color: var(--lime); }
 .p-phase.rest { background: rgba(62, 230, 196, 0.14); color: var(--teal); }
 .p-name { font-size: 22px; font-weight: 800; letter-spacing: -0.3px; line-height: 1.2; }
