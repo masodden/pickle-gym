@@ -15,6 +15,7 @@
     suaN: 1, suaF: 1, sfaN: 1, sfaF: 1, shdN: 1, shdF: 1, sftN: 1, sftF: 1, ikN: 0, ikF: 0, ikaN: 0, ikaF: 0,
   };
 
+  const TOP = 74; // размер схемы «вид сверху»
   const rad = (a) => (a * Math.PI) / 180;
   const dir = (a) => [Math.sin(rad(a)), Math.cos(rad(a))];
   const add = (p, a, len) => { const d = dir(a); return [p[0] + d[0] * len, p[1] + d[1] * len]; };
@@ -35,6 +36,88 @@
     const f = (p) => p[0].toFixed(1) + ' ' + p[1].toFixed(1);
     return 'M' + f(p1) + 'Q' + f(c1) + ' ' + f(p2) + 'C' + f(e1) + ' ' + f(e2) + ' ' + f(p3) +
       'Q' + f(c2) + ' ' + f(p4) + 'C' + f(s1) + ' ' + f(s2) + ' ' + f(p1) + 'Z';
+  }
+
+  /* ---------- мышцы ----------
+   * Мышца — веретено на сегменте тела. t0..t1 — участок вдоль сегмента (0 — начало, 1 — конец),
+   * c — смещение центра от оси в радиусах сегмента (+ спереди в профиль, + снаружи в анфас),
+   * w — полуширина в радиусах. r — лёгкий рельеф на открытой коже, даже когда мышца не работает.
+   * Работающие мышцы закрашены как на табличках тренажёров: основные красным, помогающие оранжевым.
+   */
+  const M = (k, t0, t1, c, w, r) => ({ k, t0, t1, c, w, relief: !!r });
+  const SIDE = {
+    ua: [M('delts', -0.16, 0.42, 0.06, 1.0, 1), M('cuff', -0.14, 0.26, -0.56, 0.44), M('biceps', 0.3, 0.9, 0.42, 0.52, 1), M('triceps', 0.1, 0.86, -0.42, 0.55, 1)],
+    fa: [M('forearm', 0.03, 0.72, 0.05, 0.9, 1)],
+    th: [M('hipflex', -0.06, 0.3, 0.52, 0.45), M('quads', 0.1, 0.93, 0.36, 0.62, 1), M('hams', 0.14, 0.88, -0.4, 0.56, 1)],
+    sh: [M('calves', 0.05, 0.6, -0.36, 0.66, 1)],
+    torso: [M('abs', 0.04, 0.6, 0.6, 0.38), M('obliques', 0.06, 0.6, 0.08, 0.42), M('chest', 0.6, 0.95, 0.48, 0.5),
+      M('lowback', -0.04, 0.45, -0.62, 0.34), M('lats', 0.36, 0.88, -0.34, 0.56), M('traps', 0.8, 1.12, -0.3, 0.6)],
+    pelvis: [M('glutes', -0.2, 0.85, -0.5, 0.56)],
+  };
+  const FRONT = {
+    ua: [M('delts', -0.16, 0.4, 0.3, 0.9, 1), M('cuff', -0.12, 0.3, 0.8, 0.3), M('biceps', 0.3, 0.88, -0.05, 0.56, 1), M('triceps', 0.2, 0.85, -0.68, 0.3)],
+    fa: [M('forearm', 0.03, 0.7, 0, 0.85, 1)],
+    th: [M('glutes', -0.14, 0.22, 0.8, 0.3), M('hipflex', -0.06, 0.28, -0.05, 0.5), M('quads', 0.08, 0.9, 0.1, 0.68, 1), M('adductors', 0.02, 0.55, -0.6, 0.4)],
+    sh: [M('calves', 0.06, 0.55, 0.55, 0.42, 1), M('calves', 0.06, 0.5, -0.58, 0.38, 1)],
+    torso: [M('chest', 0.6, 0.93, 0.45, 0.45), M('chest', 0.6, 0.93, -0.45, 0.45), M('abs', 0.02, 0.58, 0, 0.36),
+      M('obliques', 0.04, 0.55, 0.68, 0.28), M('obliques', 0.04, 0.55, -0.68, 0.28),
+      M('lats', 0.42, 0.78, 0.9, 0.14), M('lats', 0.42, 0.78, -0.9, 0.14),
+      M('traps', 0.94, 1.14, 0.5, 0.34), M('traps', 0.94, 1.14, -0.5, 0.34)],
+  };
+  /* Вид со спины — только для схемы мышц. */
+  const BACK = {
+    ua: [M('delts', -0.16, 0.4, 0.3, 0.9, 1), M('triceps', 0.14, 0.86, 0, 0.6, 1)],
+    fa: [M('forearm', 0.03, 0.7, 0, 0.85, 1)],
+    th: [M('glutes', -0.34, 0.2, -0.1, 0.95, 1), M('hams', 0.18, 0.9, 0, 0.7, 1), M('adductors', 0.04, 0.5, -0.66, 0.3)],
+    sh: [M('calves', 0.04, 0.6, 0, 0.92, 1)],
+    torso: [M('traps', 0.5, 1.12, 0, 0.55), M('cuff', 0.62, 0.88, 0.6, 0.3), M('cuff', 0.62, 0.88, -0.6, 0.3),
+      M('lats', 0.28, 0.78, 0.62, 0.38), M('lats', 0.28, 0.78, -0.62, 0.38),
+      M('lowback', -0.08, 0.4, 0.28, 0.22), M('lowback', -0.08, 0.4, -0.28, 0.22)],
+  };
+  const MUSCLES = {
+    delts: 'Дельты', chest: 'Грудные', biceps: 'Бицепс', triceps: 'Трицепс', forearm: 'Предплечья',
+    abs: 'Пресс', obliques: 'Косые мышцы живота', lats: 'Широчайшие', traps: 'Трапеции и лопатки',
+    cuff: 'Вращательная манжета', lowback: 'Разгибатели спины', glutes: 'Ягодицы', quads: 'Квадрицепс',
+    hams: 'Задняя поверхность бедра', adductors: 'Приводящие бедра', calves: 'Икры', hipflex: 'Сгибатели бедра',
+  };
+
+  const fmt = (p) => p[0].toFixed(1) + ' ' + p[1].toFixed(1);
+  /* Контур веретена: плавная замкнутая кривая через точки обоих краёв. */
+  function spindle(g, m, lat) {
+    const a = g[0], b = g[1], ra = g[2], rb = g[3], n = g[4];
+    const S = 6, L = [], R = [];
+    for (let i = 0; i <= S; i++) {
+      const u = i / S, t = m.t0 + (m.t1 - m.t0) * u;
+      const r = ra + (rb - ra) * Math.max(0, Math.min(1, t));
+      const h = m.w * r * Math.pow(Math.sin(Math.PI * u), 0.65);
+      const off = m.c * r * lat;
+      const cx = a[0] + (b[0] - a[0]) * t + n[0] * off, cy = a[1] + (b[1] - a[1]) * t + n[1] * off;
+      L.push([cx + n[0] * h, cy + n[1] * h]);
+      R.push([cx - n[0] * h, cy - n[1] * h]);
+    }
+    const P = L.concat(R.slice(1, -1).reverse()), k = P.length;
+    const mid = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+    let d = 'M' + fmt(mid(P[k - 1], P[0]));
+    for (let i = 0; i < k; i++) d += 'Q' + fmt(P[i]) + ' ' + fmt(mid(P[i], P[(i + 1) % k]));
+    return d + 'Z';
+  }
+
+  /* Геометрия сегментов: [начало, конец, радиус в начале, в конце, нормаль «спереди/снаружи»]. */
+  function geometry(j, front) {
+    const G = {};
+    const along = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    const limb = (a, b, ra, rb) => { const d = norm(sub(b, a)); return [a, b, ra, rb, [d[1], -d[0]]]; };
+    const body = (a, b, ra, rb) => { const d = norm(sub(b, a)); return [a, b, ra, rb, [-d[1], d[0]]]; };
+    ['N', 'F'].forEach((s) => {
+      G['ua' + s] = limb(j['shoulder' + s], j['elbow' + s], 5.8, 4.4);
+      G['fa' + s] = limb(j['elbow' + s], j['wrist' + s], 4.5, 3.1);
+      G['th' + s] = limb(j['hip' + s], j['knee' + s], 8.5, 6);
+      G['sh' + s] = limb(j['knee' + s], j['ankle' + s], 6, 3.8);
+    });
+    const td = norm(sub(j.shoulder, j.hip));
+    G.torso = front ? body(along(j.hip, j.shoulder, 0.2), j.shoulder, 12.5, 15) : body(along(j.hip, j.shoulder, 0.2), j.shoulder, 10.8, 9.6);
+    G.pelvis = body([j.hip[0] - td[0] * 3, j.hip[1] - td[1] * 3], along(j.hip, j.shoulder, 0.3), 9.8, 10.4);
+    return G;
   }
 
   function full(p) {
@@ -165,6 +248,7 @@
     const ground = ex.ground == null ? 290 : ex.ground;
     grow([x0, ground + 4], 0);
     if (ex.tool && ex.tool.cable) grow(ex.tool.cable.from, 8);
+    (ex.props || []).forEach((p) => { if (p.type === 'top') { grow([p.x, p.y], 2); grow([p.x + TOP, p.y + TOP], 2); } });
     const pad = 22;
     ratio = ratio || 1.25;
     x0 -= pad; x1 += pad; y0 -= pad; y1 += pad * 0.6;
@@ -226,6 +310,13 @@
           el('rect', { x: p.x, y: p.y, width: p.w, height: groundY - p.y, rx: 5, class: 'fx-prop' }, g);
         } else if (p.type === 'mat') {
           el('rect', { x: p.x, y: groundY - 4, width: p.w, height: 5, rx: 2.5, class: 'fx-mat' }, g);
+        } else if (p.type === 'post' && p.depth) {
+          // стойка блока сбоку от человека: в профиль она «в глубине», за корпусом
+          el('rect', { x: p.x - 14, y: groundY - 7, width: 38, height: 7, rx: 3, class: 'fx-prop-far' }, g);
+          el('rect', { x: p.x, y: p.y, width: 10, height: groundY - p.y, rx: 3, class: 'fx-prop-far' }, g);
+          el('circle', { cx: p.px, cy: p.py, r: 5, class: 'fx-pulley' }, g);
+        } else if (p.type === 'top') {
+          this.makeTop(p, g);
         } else if (p.type === 'post') {
           el('rect', { x: p.x, y: p.y, width: 10, height: groundY - p.y, rx: 3, class: 'fx-prop-dim' }, g);
           if (Math.abs(p.px - p.x) > 15) {
@@ -243,43 +334,49 @@
     }
 
     makeBody() {
-      const hi = new Set(this.ex.focus || []);
       const mk = (layer, cls) => el('path', { class: 'fx-part ' + cls }, layer);
       const fr = !!this.ex.front;
-      const skin = (k, far) => (far && !fr ? 'far ' : '') + (hi.has(k) ? 'focus' : 'skin');
+      const skin = (far) => (far && !fr ? 'far skin' : 'skin');
       const P = (this.parts = {});
       // дальняя сторона
-      P.thF = mk(this.layerFar, skin('legs', true));
-      P.shF = mk(this.layerFar, skin('legs', true));
+      P.thF = mk(this.layerFar, skin(true));
+      P.shF = mk(this.layerFar, skin(true));
       P.shortsF = mk(this.layerFar, fr ? 'shorts' : 'far shorts');
       P.shoeF = mk(this.layerFar, fr ? 'shoe' : 'far shoe');
+      const hiF = el('g', {}, this.layerFar);
       const armLayer = fr || this.ex.farArmFront ? this.layerFront : this.layerFar;
-      P.uaF = mk(armLayer, skin('arms', true));
-      P.faF = mk(armLayer, skin('arms', true));
-      P.hdF = mk(armLayer, fr ? 'skin' : 'far skin');
+      P.uaF = mk(armLayer, skin(true));
+      P.faF = mk(armLayer, skin(true));
+      P.hdF = mk(armLayer, skin(true));
       // тело
       P.neck = mk(this.layerBody, 'skin');
-      P.torso = mk(this.layerBody, hi.has('torso') ? 'focus' : 'shirt');
+      P.torso = mk(this.layerBody, 'shirt');
       P.pelvis = mk(this.layerBody, 'shorts');
-      P.thN = mk(this.layerBody, skin('legs'));
-      P.shN = mk(this.layerBody, skin('legs'));
+      P.thN = mk(this.layerBody, 'skin');
+      P.shN = mk(this.layerBody, 'skin');
       P.shortsN = mk(this.layerBody, 'shorts');
       P.shoeN = mk(this.layerBody, 'shoe');
       if (fr) this.layerBody.appendChild(P.pelvis); // вид спереди: шорты единым блоком поверх штанин
+      const hiN = el('g', {}, this.layerBody);
       this.hair = el('circle', { r: 11.6, class: 'fx-hair' }, this.layerBody);
       this.tail = el('ellipse', { rx: 4.6, ry: 7, class: 'fx-hair' }, this.layerBody);
       this.tail.style.display = this.opts.female ? '' : 'none';
+      this.ears = [0, 1].map(() => el('ellipse', { rx: 2.3, ry: 3.3, class: fr ? 'fx-part skin' : 'fx-ear' }, this.layerBody));
       this.head = el('circle', { r: L.head, class: 'fx-part skin' }, this.layerBody);
+      if (!fr) this.layerBody.appendChild(this.ears[0]); // в профиль ухо видно на голове
+      this.ears[1].style.display = fr ? '' : 'none';
       this.nose = el('circle', { r: 2.4, class: 'fx-skin-flat' }, this.layerBody);
       this.eye = el('circle', { r: 1.3, class: 'fx-eye' }, this.layerBody);
       this.eye2 = el('circle', { r: 1.3, class: 'fx-eye' }, this.layerBody);
       this.eye2.style.display = fr ? '' : 'none';
+      this.brow = el('path', { class: 'fx-brow' }, this.layerBody);
       // ближняя рука поверх тела
-      P.uaN = mk(this.layerFront, skin('arms'));
-      P.faN = mk(this.layerFront, skin('arms'));
+      P.uaN = mk(this.layerFront, 'skin');
+      P.faN = mk(this.layerFront, 'skin');
       P.hdN = mk(this.layerFront, 'skin');
       // помогающая рука поверх рабочей (растяжки, где вторая рука прижимает кисть)
       if (this.ex.farArmFront) ['uaF', 'faF', 'hdF'].forEach((k) => this.layerFront.appendChild(P[k]));
+      this.makeMuscles(hiN, hiF);
       this.cable = el('line', { class: 'fx-cable' }, this.layerBack);
       this.dbN = this.makeDumbbell(this.layerFront);
       this.dbF = this.makeDumbbell(this.layerFar, true);
@@ -291,6 +388,80 @@
       el('rect', { x: -8, y: -15, width: 16, height: 8, rx: 3, class: 'fx-db-plate' }, this.goblet);
       el('rect', { x: -2.5, y: -7, width: 5, height: 14, class: 'fx-db-hub' }, this.goblet);
       el('rect', { x: -8, y: 7, width: 16, height: 8, rx: 3, class: 'fx-db-plate' }, this.goblet);
+    }
+
+    /* Рельеф на руках и ногах и подсветка работающих мышц.
+     * Рельеф лежит прямо на коже (одежда его закрывает), подсветка — поверх одежды. */
+    makeMuscles(hiN, hiF) {
+      const ex = this.ex, fr = !!ex.front, P = this.parts;
+      const main = new Set(ex.muscles || []), help = new Set(ex.help || []);
+      const defs = fr ? FRONT : SIDE;
+      this.mus = [];
+      const after = new Map();
+      const insertAfter = (ref, e) => {
+        const at = after.get(ref) || ref;
+        at.parentNode.insertBefore(e, at.nextSibling);
+        after.set(ref, e);
+      };
+      const add = (part, s) => {
+        (defs[part] || []).forEach((m) => {
+          const work = !s || !ex.side || ex.side === s; // упражнение на одну руку/ногу: подсвечиваем только её
+          const far = s === 'F' && !fr;
+          const lvl = work && main.has(m.k) ? 'm-main' : work && help.has(m.k) ? 'm-help' : m.relief && !far ? 'm-relief' : '';
+          if (!lvl) return;
+          const e = document.createElementNS(NS, 'path');
+          e.setAttribute('class', 'fx-m ' + lvl + (far ? ' far' : ''));
+          const arm = part === 'ua' || part === 'fa';
+          // вторая рука поверх рабочей (растяжки): подсветку рабочей руки всё равно показываем сверху
+          if (arm && s === 'N' && ex.farArmFront && lvl !== 'm-relief') this.layerFront.appendChild(e);
+          else if (lvl === 'm-relief' || arm) insertAfter(P[part + s], e);
+          else (s === 'F' ? hiF : hiN).appendChild(e);
+          this.mus.push({ e, g: part + s, m, lat: fr && s === 'F' ? -1 : 1 });
+        });
+      };
+      ['N', 'F'].forEach((s) => ['ua', 'fa', 'th', 'sh'].forEach((part) => add(part, s)));
+      add('torso', '');
+      if (!fr) add('pelvis', '');
+      // пульс подсветки в такт повтору: ярче в рабочей точке движения
+      const f = ex.frames;
+      this.pulse = ex.pulse != null ? ex.pulse : !ex.stretch && f.length === 4 && f[0].hold && f[2].hold;
+      this.svg.style.setProperty('--fx', 1);
+      this.fx = 1;
+    }
+
+    /* Нагрузка в момент t: 0 в исходной позе, 1 в рабочей (кадры 2–3 цикла). */
+    effortAt(t) {
+      const fr = this.ex.frames;
+      let acc = 0;
+      for (let i = 0; i < fr.length; i++) {
+        const f = fr[i];
+        if (t <= acc + f.d || i === fr.length - 1) {
+          const local = f.d ? Math.min(1, (t - acc) / f.d) : 1;
+          const a = i >= 2 ? 1 : 0, b = (i + 1) % fr.length >= 2 ? 1 : 0;
+          return a + (b - a) * (f.hold ? 0 : ease(local));
+        }
+        acc += f.d;
+      }
+      return 1;
+    }
+
+    /* Схема «вид сверху»: человек лицом вправо, блок сбоку (сверху на схеме), руки уходят вперёд. */
+    makeTop(p, g) {
+      const x = p.x, y = p.y, c = [x + TOP / 2 - 8, y + TOP / 2 + 6];
+      const t = el('g', { class: 'fx-top' }, g);
+      el('rect', { x, y, width: TOP, height: TOP, rx: 10, class: 'fx-top-card' }, t);
+      const lbl = el('text', { x: x + 7, y: y + TOP - 6, class: 'fx-top-label' }, t);
+      lbl.textContent = 'вид сверху';
+      el('rect', { x: c[0] - 5, y: y + 6, width: 10, height: 8, rx: 2, class: 'fx-top-post' }, t);
+      el('path', { d: `M${c[0] + 12} ${c[1] + 18}H${c[0] + 36}l-4 -3.5M${c[0] + 36} ${c[1] + 18}l-4 3.5`, class: 'fx-top-arrow' }, t);
+      this.topCable = el('line', { x1: c[0], y1: y + 14, class: 'fx-top-cable' }, t);
+      el('ellipse', { cx: c[0], cy: c[1], rx: 6, ry: 15, class: 'fx-top-body' }, t);
+      el('circle', { cx: c[0] + 1, cy: c[1], r: 5.5, class: 'fx-top-head' }, t);
+      el('circle', { cx: c[0] + 7, cy: c[1], r: 1.6, class: 'fx-top-head' }, t);
+      this.topArmN = el('line', { x1: c[0] + 2, y1: c[1] + 10, class: 'fx-top-arm' }, t);
+      this.topArmF = el('line', { x1: c[0] + 2, y1: c[1] - 10, class: 'fx-top-arm' }, t);
+      this.topHand = el('circle', { r: 3, class: 'fx-top-hand' }, t);
+      this.topC = c;
     }
 
     makeDumbbell(layer, far) {
@@ -321,6 +492,14 @@
       const P = this.parts;
       const D = (k, d) => P[k].setAttribute('d', d);
       const along = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+      if (this.mus.length) {
+        const G = geometry(j, this.ex.front);
+        this.mus.forEach((x) => x.e.setAttribute('d', spindle(G[x.g], x.m, x.lat)));
+        if (this.pulse) {
+          const fx = Math.round(this.effortAt(t) * 20) / 20;
+          if (fx !== this.fx) { this.fx = fx; this.svg.style.setProperty('--fx', fx); }
+        }
+      }
       ['N', 'F'].forEach((s) => {
         D('th' + s, seg(j['hip' + s], j['knee' + s], 8.5, 6, 9.2, 8.6, 0.45, 1));
         D('sh' + s, seg(j['knee' + s], j['ankle' + s], 6, 3.8, 5.6, 7.6, 0.36, 1));
@@ -363,11 +542,17 @@
         this.nose.setAttribute('r', 1.4);
         setC(this.eye, at(-4, 1));
         setC(this.eye2, at(4, 1));
+        setC(this.ears[0], at(-10.4, -0.5));
+        setC(this.ears[1], at(10.4, -0.5));
+        this.brow.setAttribute('d', 'M' + fmt(at(-6, 3.6)) + 'Q' + fmt(at(-4, 4.8)) + ' ' + fmt(at(-2, 3.8)) +
+          'M' + fmt(at(2, 3.8)) + 'Q' + fmt(at(4, 4.8)) + ' ' + fmt(at(6, 3.6)));
       } else {
         setC(this.hair, at(-2.6, 2.4));
         setC(this.tail, at(-11, -2));
         setC(this.nose, at(10.2, -0.5));
         setC(this.eye, at(5.6, 1.8));
+        setC(this.ears[0], at(-2.8, -0.4));
+        this.brow.setAttribute('d', 'M' + fmt(at(3.8, 4.4)) + 'Q' + fmt(at(5.8, 5.3)) + ' ' + fmt(at(7.8, 4.4)));
       }
       const tool = this.ex.tool || {};
       const show = (g, on, p) => {
@@ -395,6 +580,14 @@
         this.cable.setAttribute('x1', from[0]); this.cable.setAttribute('y1', from[1]);
         this.cable.setAttribute('x2', to[0]); this.cable.setAttribute('y2', to[1]);
       } else this.cable.style.display = 'none';
+      if (this.topHand) {
+        // вылет рук вперёд: от груди (0) до прямых рук (1)
+        const ext = Math.max(0, Math.min(1, (mid[0] - j.shoulder[0] - 14) / 42));
+        const c = this.topC, hx = c[0] + 10 + ext * 24;
+        this.topHand.setAttribute('cx', hx.toFixed(1)); this.topHand.setAttribute('cy', c[1]);
+        [this.topArmN, this.topArmF].forEach((a) => { a.setAttribute('x2', hx.toFixed(1)); a.setAttribute('y2', c[1]); });
+        this.topCable.setAttribute('x2', hx.toFixed(1)); this.topCable.setAttribute('y2', c[1]);
+      }
       if (tool.bar) {
         this.bar.style.display = '';
         this.bar.setAttribute('x1', mid[0] - 3); this.bar.setAttribute('y1', mid[1]);
@@ -428,7 +621,48 @@
     destroy() { this.pause(); this.svg.remove(); }
   }
 
+  /* Схема мышц спереди и со спины, как на табличке тренажёра. Статичная SVG-строка. */
+  function bodyMap(ex) {
+    const main = new Set(ex.muscles || []), help = new Set(ex.help || []);
+    const pose = full({ uaN: 14, faN: 8, hdN: 8, uaF: -14, faF: -8, hdF: -8, thN: 5, shN: 2, thF: -5, shF: -2, ftN: 60, ftF: -60, sftN: 0.5, sftF: 0.5 });
+    const out = [];
+    const one = (dx, defs, back) => {
+      const j = joints(pose, [dx, 0], true);
+      const G = geometry(j, true);
+      const sil = [];
+      ['N', 'F'].forEach((s) => {
+        const g = (k, bf, bb, t) => { const q = G[k + s]; sil.push(seg(q[0], q[1], q[2], q[3], bf, bb, t, 1)); };
+        g('ua', 6.3, 5.8, 0.45); g('fa', 5.1, 4.7, 0.32); g('th', 9.6, 9.6, 0.4); g('sh', 6, 6.4, 0.36);
+        sil.push(seg(j['wrist' + s], j['hand' + s], 3.1, 3.9, 3.9, 3.7, 0.55, 1));
+        sil.push(seg(j['ankle' + s], j['toe' + s], 3.6, 3, 3.6, 3.6, 0.5, 1));
+      });
+      const T = G.torso;
+      sil.push(seg([j.hip[0], j.hip[1] + 8], T[1], 12, 15, 15.5, 15.5, 0.6, -1));
+      sil.push(seg(j.shoulder, j.neck, 4.6, 4.2, 4.4, 4.4, 0.5, -1));
+      let s = '<path class="bm-body" d="' + sil.join('') + '"/>';
+      s += `<circle class="bm-body" cx="${j.headC[0].toFixed(1)}" cy="${j.headC[1].toFixed(1)}" r="${L.head}"/>`;
+      const lvl = (k) => (main.has(k) ? 'bm-main' : help.has(k) ? 'bm-help' : 'bm-m');
+      ['N', 'F'].forEach((side) => ['ua', 'fa', 'th', 'sh'].forEach((part) => (defs[part] || []).forEach((m) => {
+        s += `<path class="${lvl(m.k)}" d="${spindle(G[part + side], m, side === 'F' ? -1 : 1)}"/>`;
+      })));
+      (defs.torso || []).forEach((m) => { s += `<path class="${lvl(m.k)}" d="${spindle(T, m, 1)}"/>`; });
+      if (back) s += `<path class="bm-hair" d="M${fmt([j.headC[0] - 10.5, j.headC[1] + 1])}A10.5 10.5 0 0 1 ${fmt([j.headC[0] + 10.5, j.headC[1] + 1])}Z"/>`;
+      out.push(s);
+    };
+    one(0, FRONT, false);
+    one(78, BACK, true);
+    return `<svg class="bodymap" viewBox="-42 -88 162 186" aria-hidden="true">${out.join('')}</svg>`;
+  }
+  /* Подписи: основные и помогающие мышцы. */
+  function muscleNames(ex) {
+    const n = (l) => (l || []).map((k) => MUSCLES[k]).filter(Boolean);
+    return { main: n(ex.muscles), help: n(ex.help) };
+  }
+
   window.PG = window.PG || {};
   window.PG.Figure = Figure;
+  window.PG.bodyMap = bodyMap;
+  window.PG.muscleNames = muscleNames;
+  window.PG.MUSCLES = MUSCLES;
   window.PG.solvePose = (ex, t) => solve(Figure.prototype.poseAt.call({ ex }, t), ex.anchor, ex);
 })();

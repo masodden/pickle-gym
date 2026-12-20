@@ -13,7 +13,6 @@
     equip: 'Без инвентаря',
     type: 'time', scheme: [1, 90, 0], kg: null,
     anchor: { joint: 'hip', at: [200, 200] }, shadowX: 205,
-    focus: [],
     cues: [
       'Встаньте прямо, плечи расслаблены.',
       'Поднимайте колени до уровня пояса, по очереди.',
@@ -35,7 +34,7 @@
     equip: 'Гантель',
     type: 'reps', scheme: [3, 10, 90], kg: [10, 6],
     anchor: { joint: 'ankleN', at: [200, 286] }, shadowX: 200,
-    tool: { goblet: true }, focus: ['legs'],
+    tool: { goblet: true },
     cues: [
       'Держите гантель вертикально у груди, локти вниз.',
       'Стопы чуть шире плеч, носки слегка развёрнуты.',
@@ -58,7 +57,7 @@
     equip: 'Две гантели',
     type: 'reps', scheme: [3, 10, 90], kg: [8, 5], pair: true,
     anchor: { joint: 'ankleN', at: [190, 286] }, shadowX: 195,
-    tool: { dbN: true, dbF: true }, focus: ['legs', 'torso'],
+    tool: { dbN: true, dbF: true },
     cues: [
       'Гантели в опущенных руках, колени чуть согнуты.',
       'Отводите таз назад, корпус наклоняется сам.',
@@ -86,7 +85,7 @@
       { type: 'box', x: 148, y: 254, w: 56 },
       { type: 'pad', x: 210, y: 228, w: 28 },
     ],
-    tool: { cable: { from: [190, 98], hand: 'mid' }, bar: true }, focus: ['arms'],
+    tool: { cable: { from: [190, 98], hand: 'mid' }, bar: true },
     cues: [
       'Сядьте, зафиксируйте бёдра под валиком.',
       'Возьмитесь за рукоять чуть шире плеч.',
@@ -110,7 +109,7 @@
     type: 'reps', scheme: [3, 10, 60], kg: [10, 5], perSide: true,
     anchor: { joint: 'hip', at: [170, 205] }, shadowX: 200,
     props: [{ type: 'bench', x: 138, y: 241, w: 150 }],
-    tool: { dbN: true }, focus: ['arms'],
+    tool: { dbN: true },
     cues: [
       'Колено и ладонь одной стороны на скамье, спина параллельна полу.',
       'Гантель в свободной руке, рука выпрямлена.',
@@ -142,7 +141,6 @@
     type: 'reps', scheme: [3, 12, 60], kg: null,
     anchor: { joint: 'ankleN', at: [275, 284] }, shadowX: 230,
     props: [{ type: 'mat', x: 145, w: 170 }],
-    focus: ['legs', 'torso'],
     cues: [
       'Лягте на спину, стопы на полу у таза, руки вдоль тела.',
       'Напрягите пресс и ягодицы.',
@@ -166,10 +164,13 @@
     name: 'Паллоф-пресс',
     short: 'Кор, антиротация',
     equip: 'Блок на уровне груди',
-    type: 'reps', scheme: [3, 10, 45], kg: [5, 2.5], perSide: true, front: true,
+    type: 'reps', scheme: [3, 10, 45], kg: [5, 2.5], perSide: true,
     anchor: { joint: 'hip', at: [200, 200] }, shadowX: 200,
-    props: [{ type: 'post', x: 92, y: 70, px: 104, py: 166 }],
-    tool: { cable: { from: [104, 166], hand: 'mid' } }, focus: ['torso'],
+    /* Вид сбоку: руки уходят вперёд. Блок стоит сбоку от человека, то есть «в глубине» за корпусом;
+     * схема сверху в углу показывает, откуда тянет трос. */
+    props: [{ type: 'post', x: 196, y: 96, px: 201, py: 166, depth: true }, { type: 'top', x: 92, y: 118 }],
+    grip: { off: [0, 0], pref: [0, 1] },
+    tool: { cable: { from: [201, 166], hand: 'mid', back: true } },
     cues: [
       'Встаньте боком к блоку, рукоять у груди двумя руками.',
       'Ноги на ширине плеч, колени слегка согнуты.',
@@ -179,21 +180,14 @@
     ],
     mistakes: ['Корпус поворачивается к блоку', 'Задержка дыхания', 'Слишком большой вес'],
     frames: [
-      { d: 0.3, hold: true, p: pallof(pallofIn()) },
-      { d: 1.0, p: pallof(pallofIn()) },
-      { d: 2.0, hold: true, p: pallof(pallofOut()) },
-      { d: 1.0, p: pallof(pallofOut()) },
+      { d: 0.3, hold: true, p: pallof({ uaN: -8, faN: 125, hdN: 100 }) },
+      { d: 1.0, p: pallof({ uaN: -8, faN: 125, hdN: 100 }) },
+      { d: 2.0, hold: true, p: pallof({ uaN: 84, faN: 86, hdN: 92 }) },
+      { d: 1.0, p: pallof({ uaN: 84, faN: 86, hdN: 92 }) },
     ],
   };
-  /* Вид спереди: руки «к зрителю» показаны укороченными. */
-  function pallofIn() { return mirror({ uaN: 14, faN: -116, sfaN: 0.6, hdN: -116, shdN: 0.7 }); }
-  /* Руки выжаты вперёд. Камера чуть справа (3/4), поэтому «вперёд» на экране — вправо. */
-  function pallofOut() {
-    return { uaN: 66, suaN: 0.42, faN: 66, sfaN: 0.42, hdN: 72, shdN: 0.6,
-      uaF: 80, suaF: 0.8, faF: 80, sfaF: 0.8, hdF: 80, shdF: 0.6 };
-  }
   function pallof(o) {
-    return front_stand(Object.assign({ thN: 6, shN: 0, thF: -6, shF: 0 }, o));
+    return Object.assign({ thN: 8, shN: -8, thF: 6, shF: -6 }, o);
   }
   /* Копирует позу ближней руки на дальнюю зеркально (для вида спереди). */
   function mirror(o) {
@@ -217,7 +211,7 @@
     anchor: { joint: 'hip', at: [150, 246] }, shadowX: 190,
     view: [118, 158, 175, 140],
     props: [{ type: 'bench', x: 86, y: 253, w: 110 }],
-    tool: { dbN: true }, focus: ['arms'],
+    tool: { dbN: true },
     cues: [
       'Сядьте, предплечье на бедре ладонью вниз, кисть свисает за коленом.',
       'Поднимите кисть с гантелью, помогая второй рукой.',
@@ -243,7 +237,7 @@
     anchor: { joint: 'hip', at: [150, 246] }, shadowX: 190,
     view: [118, 158, 175, 140],
     props: [{ type: 'bench', x: 86, y: 253, w: 110 }],
-    tool: { dbN: true }, focus: ['arms'],
+    tool: { dbN: true },
     cues: [
       'Положение как в предыдущем упражнении.',
       'Удерживайте кисть чуть выше горизонтали.',
@@ -266,7 +260,6 @@
     equip: 'Без инвентаря',
     type: 'time', scheme: [1, 60, 0], kg: null,
     anchor: { joint: 'hip', at: [200, 200] }, shadowX: 200,
-    focus: [],
     cues: [
       'Встаньте прямо, ноги на ширине плеч.',
       'Большие круги прямыми руками вперёд, затем столько же назад.',
@@ -291,7 +284,7 @@
     anchor: { joint: 'ankleN', at: [230, 286] }, shadowX: 200,
     props: [{ type: 'bench', x: 92, y: 250, w: 70 }],
     ik: { F: { at: [153, 243], bend: 1 } },
-    tool: { dbN: true, dbF: true }, focus: ['legs'],
+    tool: { dbN: true, dbF: true },
     cues: [
       'Встаньте спиной к скамье, носок задней ноги положите на скамью.',
       'Передняя нога в большом шаге от скамьи.',
@@ -315,7 +308,6 @@
     type: 'reps', scheme: [3, 12, 45], kg: null, perSide: true,
     anchor: { joint: 'toeN', at: [226, 262] }, shadowX: 220, ground: 290,
     props: [{ type: 'step', x: 215, y: 266, w: 52 }, { type: 'post', x: 274, y: 120, px: 278, py: 120 }],
-    focus: ['legs'],
     cues: [
       'Встаньте носком одной ноги на край ступеньки, пятка свисает.',
       'Придерживайтесь рукой за опору для равновесия.',
@@ -345,7 +337,7 @@
       { type: 'line', x1: 186, y1: 254, x2: 128, y2: 196, w: 12 },
       { type: 'box', x: 168, y: 250, w: 52 },
     ],
-    tool: { dbN: true, dbF: true }, focus: ['arms', 'torso'],
+    tool: { dbN: true, dbF: true },
     cues: [
       'Сядьте на скамью с наклоном 30–45 градусов, лопатки сведены.',
       'Гантели у плеч, локти под углом примерно 45 градусов к корпусу.',
@@ -372,7 +364,7 @@
     type: 'reps', scheme: [3, 15, 60], kg: [10, 5],
     anchor: { joint: 'ankleN', at: [180, 286] }, shadowX: 190,
     props: [{ type: 'post', x: 318, y: 60, px: 312, py: 128 }],
-    tool: { cable: { from: [312, 128], hand: 'mid' } }, focus: ['arms'],
+    tool: { cable: { from: [312, 128], hand: 'mid' } },
     cues: [
       'Блок на уровне лица, канат хватом сверху.',
       'Отойдите на шаг, руки вытянуты вперёд.',
@@ -397,7 +389,6 @@
     levels: { easy: [2, 20, 40], hard: [3, 45, 30] },
     anchor: { joint: 'elbowF', at: [140, 284] }, shadowX: 200,
     props: [{ type: 'mat', x: 110, w: 200 }],
-    focus: ['torso'],
     cues: [
       'Лягте на бок, локоть точно под плечом.',
       'Ноги прямые, стопы друг на друге.',
@@ -422,7 +413,6 @@
     type: 'reps', scheme: [3, 12, 45], kg: null,
     anchor: { joint: 'shoulder', at: [160, 279] }, shadowX: 200,
     props: [{ type: 'mat', x: 120, w: 170 }],
-    focus: ['torso'],
     cues: [
       'Лягте на спину, руки вдоль тела, ноги согнуты под 90°.',
       'Напрягите пресс, прижмите поясницу.',
@@ -449,7 +439,7 @@
     type: 'reps', scheme: [3, 12, 30], kg: [2.5, 1.25], perSide: true, front: true,
     anchor: { joint: 'hip', at: [200, 200] }, shadowX: 200,
     props: [{ type: 'post', x: 92, y: 110, px: 104, py: 181 }],
-    tool: { cable: { from: [104, 181], hand: 'N' } }, focus: ['arms'],
+    tool: { cable: { from: [104, 181], hand: 'N' } },
     cues: [
       'Встаньте боком к блоку, рабочая рука дальняя от него.',
       'Полотенце между локтем и боком, локоть согнут под 90°.',
@@ -484,7 +474,7 @@
     anchor: { joint: 'ankleN', at: [222, 252] }, shadowX: 200,
     props: [{ type: 'step', x: 196, y: 257, w: 70 }],
     ik: { F: { at: [176, 286], bend: 1 } },
-    tool: { dbN: true, dbF: true }, focus: ['legs'],
+    tool: { dbN: true, dbF: true },
     cues: [
       'Поставьте одну стопу на скамью целиком.',
       'Перенесите вес на эту ногу, корпус чуть вперёд.',
@@ -508,7 +498,6 @@
     type: 'reps', scheme: [3, 8, 60], kg: null, perSide: true, front: true,
     anchor: { joint: 'ankleF', at: [150, 286] }, shadowX: 200,
     ik: { N: { at: [250, 286], bend: 0, out: 1 } },
-    focus: ['legs'],
     cues: [
       'Встаньте в широкую стойку, носки чуть врозь.',
       'Отведите таз назад и в сторону, сгибая одну ногу.',
@@ -537,7 +526,7 @@
     type: 'reps', scheme: [3, 12, 60], kg: [25, 12.5],
     anchor: { joint: 'hip', at: [170, 262] }, shadowX: 200,
     props: [{ type: 'box', x: 140, y: 270, w: 50 }, { type: 'post', x: 300, y: 150, px: 296, py: 256 }, { type: 'line', x1: 264, y1: 289, x2: 261, y2: 254, w: 6 }],
-    tool: { cable: { from: [296, 256], hand: 'mid' } }, focus: ['arms'],
+    tool: { cable: { from: [296, 256], hand: 'mid' } },
     cues: [
       'Сядьте, стопы упираются в платформу, колени слегка согнуты.',
       'Спина прямая, грудь вперёд.',
@@ -565,7 +554,7 @@
     anchor: { joint: 'ankleF', at: [160, 286] }, shadowX: 200,
     ik: { N: { at: [244, 286], bend: 0, out: 1 } }, grip: { off: [-3, 3], pref: [-0.4, 1] },
     props: [{ type: 'post', x: 318, y: 70, px: 300, py: 78 }],
-    tool: { cable: { from: [300, 78], hand: 'mid' } }, focus: ['torso'],
+    tool: { cable: { from: [300, 78], hand: 'mid' } },
     cues: [
       'Встаньте боком к блоку, ноги шире плеч.',
       'Возьмите рукоять двумя руками над плечом со стороны блока.',
@@ -592,7 +581,7 @@
     type: 'time', scheme: [3, 30, 60], kg: [14, 8], pair: true,
     levels: { easy: [2, 30, 75], hard: [4, 40, 45] },
     anchor: { joint: 'hip', at: [200, 204] }, shadowX: 200,
-    tool: { dbN: true, dbF: true }, focus: ['arms', 'torso'],
+    tool: { dbN: true, dbF: true },
     cues: [
       'Возьмите тяжёлые гантели в обе руки.',
       'Плечи опущены и отведены назад, спина прямая.',
@@ -622,7 +611,7 @@
       { type: 'line', x1: 178, y1: 244, x2: 230, y2: 192, w: 12 },
       { type: 'box', x: 150, y: 248, w: 70 },
     ],
-    tool: { dbN: true, dbF: true }, focus: ['arms'],
+    tool: { dbN: true, dbF: true },
     cues: [
       'Лягте грудью на наклонную скамью, стопы на полу.',
       'Руки свисают вниз, большие пальцы смотрят вверх.',
@@ -650,7 +639,7 @@
     equip: 'Ракетка',
     type: 'reps', scheme: [1, 10, 0], kg: null,
     anchor: { joint: 'ankleN', at: [210, 286] }, shadowX: 200,
-    tool: { paddle: true }, focus: ['arms', 'torso'],
+    tool: { paddle: true },
     cues: [
       'Стойка готовности: ноги шире плеч, колени согнуты, ракетка перед собой.',
       'Плавный замах назад за счёт поворота корпуса.',
@@ -682,7 +671,7 @@
     equip: 'Без инвентаря',
     type: 'time', scheme: [1, 25, 0], kg: null, perSide: true,
     anchor: { joint: 'ankleN', at: [190, 286] }, shadowX: 200,
-    grip: { off: [-1, -7], pref: [0, 1] }, farArmFront: true, focus: ['arms'],
+    grip: { off: [-1, -7], pref: [0, 1] }, farArmFront: true,
     cues: [
       'Вытяните руку вперёд на уровне плеча, локоть прямой, ладонь вниз.',
       'Согните кисть вниз, пальцы смотрят в пол.',
@@ -699,7 +688,6 @@
     equip: 'Без инвентаря',
     type: 'time', scheme: [1, 25, 0], kg: null, perSide: true, front: true,
     anchor: { joint: 'hip', at: [200, 200] }, shadowX: 200,
-    focus: ['arms'],
     cues: [
       'Встаньте прямо, плечи опущены.',
       'Заведите прямую руку поперёк груди.',
@@ -707,10 +695,14 @@
       'Плечо не поднимается к уху. Держите, дышите спокойно.',
     ],
     mistakes: ['Плечо поднимается к уху', 'Поворот корпуса вслед за рукой', 'Давление на сам локоть'],
-    frames: hold2(cross(-96), cross(-100)),
+    /* Рука поперёк груди уходит немного вперёд, поэтому видна укороченной;
+     * вторая рука снизу прижимает её выше локтя. */
+    ikArm: { F: { at: [195, 157], pref: [-1, 0.5] } }, farArmFront: true,
+    frames: hold2(cross(0), cross(1)),
   };
-  function cross(a) {
-    return front_stand({ uaN: a, faN: a, hdN: a, uaF: -6, faF: 172, hdF: 150, sfaF: 0.95 });
+  function cross(k) {
+    const a = -98 - k * 4;
+    return front_stand({ uaN: a, suaN: 0.74, faN: a, sfaN: 0.8, hdN: a, ikaF: 1, hdF: 100 });
   }
 
   EX.hipflexor = {
@@ -720,7 +712,6 @@
     type: 'time', scheme: [1, 25, 0], kg: null, perSide: true,
     anchor: { joint: 'ankleN', at: [236, 284] }, shadowX: 200,
     props: [{ type: 'mat', x: 100, w: 180 }],
-    focus: ['legs'],
     cues: [
       'Встаньте на одно колено на коврик, вторая стопа впереди, колени под прямым углом.',
       'Корпус прямой, руки на переднем колене или на поясе.',
@@ -741,7 +732,6 @@
     equip: 'Без инвентаря',
     type: 'time', scheme: [1, 25, 0], kg: null, perSide: true,
     anchor: { joint: 'ankleF', at: [180, 286] }, shadowX: 205,
-    focus: ['legs'],
     cues: [
       'Выставьте одну ногу на полшага вперёд на пятку, носок на себя.',
       'Заднюю ногу слегка согните, руки на бёдрах.',
@@ -764,7 +754,6 @@
     anchor: { joint: 'ankleF', at: [140, 286] }, shadowX: 200,
     props: [{ type: 'line', x1: 285, y1: 60, x2: 285, y2: 290, w: 12 }],
     ikArm: { N: { at: [277, 160], pref: [0, 1] }, F: { at: [276, 163], pref: [0, 1] } },
-    focus: ['legs'],
     cues: [
       'Встаньте лицом к стене, ладони на стене на уровне плеч.',
       'Одну ногу отставьте назад, колено прямое, пятка прижата к полу.',
@@ -787,7 +776,6 @@
     type: 'time', scheme: [1, 60, 0], kg: null,
     anchor: { joint: 'elbowN', at: [236, 283] }, shadowX: 175,
     props: [{ type: 'mat', x: 70, w: 200 }],
-    focus: ['torso'],
     cues: [
       'Локти точно под плечами, предплечья на полу.',
       'Тело — прямая линия от головы до пяток.',
@@ -809,7 +797,6 @@
     type: 'reps', scheme: [1, 10, 0], kg: null,
     anchor: { joint: 'toeF', at: [90, 286] }, shadowX: 170,
     ikArm: { N: { at: [222, 280], pref: [-1, 0] }, F: { at: [218, 281], pref: [-1, 0] } },
-    focus: ['arms', 'torso'],
     cues: [
       'Ладони чуть шире плеч, тело — прямая линия.',
       'Опуститесь, пока грудь почти не коснётся пола.',
@@ -836,7 +823,6 @@
     equip: 'Без инвентаря',
     type: 'reps', scheme: [1, 20, 0], kg: null,
     anchor: { joint: 'ankleN', at: [200, 286] }, shadowX: 200,
-    focus: ['legs'],
     cues: [
       'Стопы на ширине плеч, носки слегка развёрнуты.',
       'Садитесь вниз и назад, руки вытягиваются вперёд для баланса.',
@@ -851,6 +837,49 @@
       { d: 0.8, p: { torso: 150, head: 168, thN: 80, shN: -30, thF: 78, shF: -30, uaN: 92, faN: 92, uaF: 88, faF: 88 } },
     ],
   };
+
+  /* Мышцы: [основные, помогающие]. Подсвечиваются на фигурке и на схеме, как на табличках тренажёров.
+   * Ключи и подписи — в js/figure.js (MUSCLES). */
+  const WORK = {
+    march: [['hipflex'], ['quads', 'calves']],
+    goblet: [['quads', 'glutes'], ['adductors', 'abs', 'lowback']],
+    rdl: [['hams', 'glutes'], ['lowback', 'forearm', 'traps']],
+    pulldown: [['lats'], ['biceps', 'traps', 'forearm']],
+    dbrow: [['lats', 'traps'], ['biceps', 'delts', 'forearm']],
+    bridge: [['glutes'], ['hams', 'abs']],
+    pallof: [['abs', 'obliques'], ['delts', 'glutes']],
+    wristecc: [['forearm'], []],
+    wristiso: [['forearm'], []],
+    armcircles: [['delts'], ['cuff', 'traps']],
+    splitsquat: [['quads', 'glutes'], ['hams', 'adductors', 'calves']],
+    calfraise: [['calves'], []],
+    inclinepress: [['chest', 'delts'], ['triceps']],
+    facepull: [['cuff', 'traps'], ['delts', 'biceps']],
+    sideplank: [['obliques'], ['abs', 'glutes', 'delts']],
+    revcrunch: [['abs'], ['hipflex', 'obliques']],
+    extrot: [['cuff'], ['delts']],
+    stepup: [['quads', 'glutes'], ['hams', 'calves']],
+    latlunge: [['adductors', 'glutes', 'quads'], ['hams']],
+    seatedrow: [['lats', 'traps'], ['biceps', 'delts', 'forearm']],
+    woodchop: [['obliques', 'abs'], ['delts', 'lats', 'glutes']],
+    farmer: [['forearm', 'traps'], ['abs', 'obliques', 'calves']],
+    yraise: [['traps', 'cuff'], ['delts']],
+    shadow: [['delts', 'obliques'], ['forearm', 'chest', 'quads']],
+    stretchwe: [['forearm'], []],
+    crossbody: [['delts', 'cuff'], ['traps']],
+    hipflexor: [['hipflex', 'quads'], ['glutes']],
+    hamstring: [['hams'], ['calves', 'lowback']],
+    calfstretch: [['calves'], []],
+    plank: [['abs'], ['obliques', 'delts', 'glutes']],
+    pushup: [['chest', 'triceps'], ['delts', 'abs']],
+    airsquat: [['quads', 'glutes'], ['hams', 'abs']],
+  };
+  Object.keys(WORK).forEach((id) => { EX[id].muscles = WORK[id][0]; EX[id].help = WORK[id][1]; });
+  ['stretchwe', 'crossbody', 'hipflexor', 'hamstring', 'calfstretch'].forEach((id) => { EX[id].stretch = true; });
+  /* Работает одна рука или нога: N — ближняя к зрителю, F — дальняя. */
+  const ONE = { dbrow: 'N', wristecc: 'N', wristiso: 'N', extrot: 'N', stretchwe: 'N', crossbody: 'N', shadow: 'N',
+    calfraise: 'N', splitsquat: 'N', stepup: 'N', hamstring: 'N', hipflexor: 'F', calfstretch: 'F' };
+  Object.keys(ONE).forEach((id) => { EX[id].side = ONE[id]; });
 
   const PROGRAM = {
     A: { title: 'Ноги и тяга', list: ['march', 'goblet', 'rdl', 'pulldown', 'dbrow', 'bridge', 'pallof', 'wristecc', 'wristiso'] },
