@@ -40,26 +40,29 @@
     praises: ['Отличная работа!', 'Так держать!', 'Мощно!', 'Вы молодец!'],
   };
 
-  /* Все фразы, которые может произнести приложение (для генератора). */
-  function allPhrases() {
+  /* Все фразы, которые может произнести приложение (для генератора).
+     withShape === false — без фраз, которые нужны только программе «Силуэт». */
+  function allPhrases(withShape) {
+    const mine = (x) => withShape !== false || x.track !== 'shape';
     const { EX, PROGRAM, schemeFor, planScheme } = PG;
     const out = new Set();
     const add = (t) => out.add(norm(t));
     const rests = new Set([15, 20, 30, 45, 60, 75, 90, 105, 120]);
     let maxSets = 5, maxReps = 30;
-    Object.values(EX).forEach((ex) => {
+    Object.values(EX).filter(mine).forEach((ex) => {
       add(P.name(ex)); add(P.how(ex)); add(P.mistakes(ex));
       ['easy', 'normal', 'hard'].forEach((l) => { const [s, , r] = schemeFor(ex, l); rests.add(r); maxSets = Math.max(maxSets, s); });
       if (ex.kg) kgValues(ex).forEach((kg) => add(kgSpeech(ex, kg)));
     });
-    Object.keys(PROGRAM).forEach((k) => PROGRAM[k].list.flat().forEach((id) => {
+    Object.keys(PROGRAM).filter((k) => mine(PROGRAM[k])).forEach((k) => PROGRAM[k].list.flat().forEach((id) => {
       ['easy', 'normal', 'hard'].forEach((l) => { const [s, r, rest] = planScheme(k, EX[id], l); rests.add(rest); maxSets = Math.max(maxSets, s); if (EX[id].type === 'reps') maxReps = Math.max(maxReps, r); });
     }));
     rests.delete(0);
     [...rests].forEach((r) => add(P.rest(r)));
     for (let n = 2; n <= maxSets; n++) add(P.sets(n));
     for (let n = 1; n <= maxReps; n++) add(P.count(n));
-    [P.next, P.slow, P.switchSide, P.done, ...P.praises, ...EXTRA].forEach(add);
+    if (withShape !== false) add(P.slow); // интервалы есть только в «Силуэте»
+    [P.next, P.switchSide, P.done, ...P.praises, ...EXTRA].forEach(add);
     return [...out];
   }
   /* Веса, которые реально встречаются: стартовые и всё, куда можно дойти кнопками ± в плеере
@@ -141,19 +144,34 @@
     step(0);
   }
 
-  /* Тихая загрузка всех клипов в кэш, чтобы голос работал без интернета. */
+  /* Тихая загрузка клипов в кэш, чтобы голос работал без интернета.
+     Записи «Силуэта» скачиваются, только если на устройстве есть женский профиль,
+     и удаляются, если такого профиля больше нет. */
+  let shapeOn = false, started = false, run = 0;
   function precache() {
     if (!manifest || !('caches' in window)) return;
+    const my = ++run, name = (r) => new URL(r.url).pathname.split('/').pop();
+    const skip = new Set();
+    if (!shapeOn) {
+      const base0 = new Set(allPhrases(false));
+      allPhrases().forEach((t) => { if (!base0.has(t) && manifest[t]) skip.add(manifest[t][0]); });
+    }
     caches.open('pg-audio').then(async (c) => {
-      const files = [...new Set(Object.values(manifest).map((v) => v[0]))];
-      const have = new Set((await c.keys()).map((r) => new URL(r.url).pathname.split('/').pop()));
-      for (const f of files) {
-        if (have.has(f)) continue;
+      const cached = await c.keys(), have = new Set(cached.map(name));
+      for (const r of cached) if (skip.has(name(r))) await c.delete(r);
+      for (const f of new Set(Object.values(manifest).map((v) => v[0]))) {
+        if (my !== run) return; // профиль сменился, работает новый проход
+        if (have.has(f) || skip.has(f)) continue;
         try { await c.add(base + f); } catch (e) { return; } // нет сети — докачаем в следующий раз
       }
     }).catch(() => {});
   }
-  ready.then(() => setTimeout(precache, 4000));
+  function useShape(on) {
+    if (on === shapeOn) return;
+    shapeOn = on;
+    if (started) precache();
+  }
+  ready.then(() => setTimeout(() => { started = true; precache(); }, 4000));
 
-  PG.voice = { P, norm, plural, kgSpeech, allPhrases, has, duration, available, play, stop, ready };
+  PG.voice = { P, norm, plural, kgSpeech, allPhrases, has, duration, available, play, stop, ready, useShape };
 })();

@@ -535,7 +535,7 @@
   Object.keys(WORK).forEach((id) => { NEW[id].muscles = WORK[id][0]; NEW[id].help = WORK[id][1]; });
   NEW.figure4.stretch = NEW.sphinx.stretch = true;
   ['kickback', 'cableabd', 'slrdl', 'revlunge', 'sglbridge', 'donkey', 'sidehip', 'figure4'].forEach((id) => { NEW[id].side = 'N'; });
-  Object.keys(NEW).forEach((id) => { NEW[id].id = id; EX[id] = NEW[id]; });
+  Object.keys(NEW).forEach((id) => { NEW[id].id = id; NEW[id].track = 'shape'; EX[id] = NEW[id]; });
 
   /* Программа. Вложенный массив — слот с чередованием: на каждом следующем круге
    * берётся другое упражнение. Главные упражнения не меняются, чтобы рос рабочий вес. */

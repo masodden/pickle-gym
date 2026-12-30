@@ -50,7 +50,10 @@
   const save = () => {
     try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* хранилище недоступно */ }
     syncMeta();
+    syncVoice();
   };
+  /* Записи «Силуэта» нужны на устройстве, только если есть женский профиль. */
+  function syncVoice() { if (window.PG.voice) window.PG.voice.useShape(Object.values(S.profiles).some(canShape)); }
   /* Данные для фоновых напоминаний: service worker не видит localStorage, поэтому кладём их в Cache. */
   function syncMeta() {
     if (!('caches' in window)) return;
@@ -1520,6 +1523,7 @@
   }
 
   window.PG.app = { render, state: () => S, startWorkout };
+  syncVoice();
   render();
   if (!S.profiles.p1.name) onboarding();
 })();
