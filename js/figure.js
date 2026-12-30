@@ -13,6 +13,8 @@
     thN: 0, shN: 0, ftN: 90, thF: 0, shF: 0, ftF: 90,
     // масштаб сегментов (ракурс «к зрителю») и вес IK для ног
     suaN: 1, suaF: 1, sfaN: 1, sfaF: 1, shdN: 1, shdF: 1, sftN: 1, sftF: 1, ikN: 0, ikF: 0, ikaN: 0, ikaF: 0,
+    // spine — сгиб позвоночника (грудной отдел относительно таза), dx/dy — сдвиг точки опоры
+    spine: 0, dx: 0, dy: 0,
   };
 
   const TOP = 74; // размер схемы «вид сверху»
@@ -57,7 +59,7 @@
   const FRONT = {
     ua: [M('delts', -0.16, 0.4, 0.3, 0.9, 1), M('cuff', -0.12, 0.3, 0.8, 0.3), M('biceps', 0.3, 0.88, -0.05, 0.56, 1), M('triceps', 0.2, 0.85, -0.68, 0.3)],
     fa: [M('forearm', 0.03, 0.7, 0, 0.85, 1)],
-    th: [M('glutes', -0.14, 0.22, 0.8, 0.3), M('hipflex', -0.06, 0.28, -0.05, 0.5), M('quads', 0.08, 0.9, 0.1, 0.68, 1), M('adductors', 0.02, 0.55, -0.6, 0.4)],
+    th: [M('glutes', -0.34, 0.26, 0.74, 0.42), M('hipflex', -0.06, 0.28, -0.05, 0.5), M('quads', 0.08, 0.9, 0.1, 0.68, 1), M('adductors', 0.02, 0.55, -0.6, 0.4)],
     sh: [M('calves', 0.06, 0.55, 0.55, 0.42, 1), M('calves', 0.06, 0.5, -0.58, 0.38, 1)],
     torso: [M('chest', 0.6, 0.93, 0.45, 0.45), M('chest', 0.6, 0.93, -0.45, 0.45), M('abs', 0.02, 0.58, 0, 0.36),
       M('obliques', 0.04, 0.55, 0.68, 0.28), M('obliques', 0.04, 0.55, -0.68, 0.28),
@@ -91,15 +93,45 @@
       const r = ra + (rb - ra) * Math.max(0, Math.min(1, t));
       const h = m.w * r * Math.pow(Math.sin(Math.PI * u), 0.65);
       const off = m.c * r * lat;
-      const cx = a[0] + (b[0] - a[0]) * t + n[0] * off, cy = a[1] + (b[1] - a[1]) * t + n[1] * off;
-      L.push([cx + n[0] * h, cy + n[1] * h]);
-      R.push([cx - n[0] * h, cy - n[1] * h]);
+      // g[5] — изогнутая ось (позвоночник): точка и нормаль в доле t
+      const cv = g[5] ? g[5](t) : null, nn = cv ? cv[1] : n;
+      const ox = cv ? cv[0][0] : a[0] + (b[0] - a[0]) * t, oy = cv ? cv[0][1] : a[1] + (b[1] - a[1]) * t;
+      const cx = ox + nn[0] * off, cy = oy + nn[1] * off;
+      L.push([cx + nn[0] * h, cy + nn[1] * h]);
+      R.push([cx - nn[0] * h, cy - nn[1] * h]);
     }
     const P = L.concat(R.slice(1, -1).reverse()), k = P.length;
     const mid = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
     let d = 'M' + fmt(mid(P[k - 1], P[0]));
     for (let i = 0; i < k; i++) d += 'Q' + fmt(P[i]) + ' ' + fmt(mid(P[i], P[(i + 1) % k]));
     return d + 'Z';
+  }
+
+  /* Изогнутый позвоночник: квадратичная кривая таз — поясница — плечи.
+   * u: 0 — таз, 1 — плечи; возвращает точку и нормаль «вперёд». */
+  function spineAt(j, u) {
+    const a = j.hip, c = j.spine, b = j.shoulder, v = Math.max(0, Math.min(1, u)), w = 1 - v;
+    const d = norm([2 * w * (c[0] - a[0]) + 2 * v * (b[0] - c[0]), 2 * w * (c[1] - a[1]) + 2 * v * (b[1] - c[1])]);
+    const over = (u - v) * L.torso;
+    return [[w * w * a[0] + 2 * w * v * c[0] + v * v * b[0] + d[0] * over, w * w * a[1] + 2 * w * v * c[1] + v * v * b[1] + d[1] * over], [-d[1], d[0]]];
+  }
+  /* Контур согнутого корпуса: рёбра по нормали к кривой, скруглённые торцы. */
+  function bentTorso(j) {
+    const F = [], B = [], S = 10;
+    for (let i = 0; i <= S; i++) {
+      const u = 0.2 + (0.8 * i) / S, t = i / S, q = spineAt(j, u), k = Math.sin(Math.PI * Math.min(1, t * 0.9 + 0.05));
+      const f = 10.8 - 1.2 * t + 1.9 * k, b = 10.8 - 1.2 * t + 0.6 * k;
+      F.push([q[0][0] + q[1][0] * f, q[0][1] + q[1][1] * f]);
+      B.push([q[0][0] - q[1][0] * b, q[0][1] - q[1][1] * b]);
+    }
+    const end = spineAt(j, 1), st = spineAt(j, 0.2);
+    const dE = [end[1][1], -end[1][0]], dS = [st[1][1], -st[1][0]], k = 12;
+    const mv = (p, d, l) => [p[0] + d[0] * l, p[1] + d[1] * l];
+    let d = 'M' + fmt(F[0]);
+    for (let i = 1; i <= S; i++) d += 'L' + fmt(F[i]);
+    d += 'C' + fmt(mv(F[S], dE, k)) + ' ' + fmt(mv(B[S], dE, k)) + ' ' + fmt(B[S]);
+    for (let i = S - 1; i >= 0; i--) d += 'L' + fmt(B[i]);
+    return d + 'C' + fmt(mv(B[0], dS, -k)) + ' ' + fmt(mv(F[0], dS, -k)) + ' ' + fmt(F[0]) + 'Z';
   }
 
   /* Геометрия сегментов: [начало, конец, радиус в начале, в конце, нормаль «спереди/снаружи»]. */
@@ -114,9 +146,10 @@
       G['th' + s] = limb(j['hip' + s], j['knee' + s], 8.5, 6);
       G['sh' + s] = limb(j['knee' + s], j['ankle' + s], 6, 3.8);
     });
-    const td = norm(sub(j.shoulder, j.hip));
+    const td = norm(sub(j.bent ? j.spine : j.shoulder, j.hip));
     G.torso = front ? body(along(j.hip, j.shoulder, 0.2), j.shoulder, 12.5, 15) : body(along(j.hip, j.shoulder, 0.2), j.shoulder, 10.8, 9.6);
-    G.pelvis = body([j.hip[0] - td[0] * 3, j.hip[1] - td[1] * 3], along(j.hip, j.shoulder, 0.3), 9.8, 10.4);
+    if (j.bent) G.torso[5] = (t) => spineAt(j, 0.2 + 0.8 * t);
+    G.pelvis = body([j.hip[0] - td[0] * 3, j.hip[1] - td[1] * 3], along(j.hip, j.bent ? j.spine : j.shoulder, j.bent ? 0.6 : 0.3), 9.8, 10.4);
     return G;
   }
 
@@ -131,7 +164,9 @@
   function joints(pose, hip, front) {
     const j = {};
     j.hip = hip;
-    j.shoulder = add(hip, pose.torso, L.torso);
+    j.bent = Math.abs(pose.spine) > 0.5;
+    j.spine = add(hip, pose.torso, L.torso / 2);
+    j.shoulder = add(j.spine, pose.torso + pose.spine, L.torso / 2);
     j.neck = add(j.shoulder, pose.head, L.neck);
     j.headC = add(j.shoulder, pose.head, L.neck + L.head);
     const td = dir(pose.torso), side = [-td[1], td[0]];
@@ -171,7 +206,7 @@
   /* IK ноги. bend: +1 колено вперёд/вправо, -1 назад/влево.
    * bend 0 — колено смотрит на зрителя (вид спереди): нога видна укороченной,
    * колено чуть наружу (out: +1 вправо, -1 влево). */
-  function legIK(hip, target, bend, out) {
+  function legIK(hip, target, bend, out, pref) {
     const a = L.th, b = L.sh;
     if (bend === 0) {
       const v = sub(target, hip), d = Math.hypot(v[0], v[1]);
@@ -182,7 +217,7 @@
       }
       bend = out || 1;
     }
-    const r = ik2(hip, target, a, b, [bend >= 0 ? 1 : -1, 0]);
+    const r = ik2(hip, target, a, b, pref || [bend >= 0 ? 1 : -1, 0]);
     return { knee: r.mid, ankle: r.end };
   }
 
@@ -191,12 +226,12 @@
     const front = !!(ex && ex.front);
     const raw = joints(p, [0, 0], front);
     const a = raw[anchor.joint];
-    const j = joints(p, [anchor.at[0] - a[0], anchor.at[1] - a[1]], front);
+    const j = joints(p, [anchor.at[0] + p.dx - a[0], anchor.at[1] + p.dy - a[1]], front);
     const ik = (ex && ex.ik) || {};
     ['N', 'F'].forEach((s) => {
       const w = p['ik' + s];
       if (!ik[s] || w <= 0) return;
-      const r = legIK(j['hip' + s], ik[s].at, ik[s].bend == null ? 1 : ik[s].bend, ik[s].out);
+      const r = legIK(j['hip' + s], p['at' + s] || ik[s].at, ik[s].bend == null ? 1 : ik[s].bend, ik[s].out, ik[s].pref);
       const mix = (u, v) => [u[0] + (v[0] - u[0]) * w, u[1] + (v[1] - u[1]) * w];
       j['knee' + s] = mix(j['knee' + s], r.knee);
       j['ankle' + s] = mix(j['ankle' + s], r.ankle);
@@ -207,7 +242,7 @@
     ['N', 'F'].forEach((s) => {
       const w = p['ika' + s];
       if (!ika[s] || w <= 0) return;
-      const r = ik2(j['shoulder' + s], ika[s].at, L.ua, L.fa, ika[s].pref || [0, 1]);
+      const r = ik2(j['shoulder' + s], p['ha' + s] || ika[s].at, L.ua, L.fa, ika[s].pref || [0, 1]);
       const mix = (u, v) => [u[0] + (v[0] - u[0]) * w, u[1] + (v[1] - u[1]) * w];
       j['elbow' + s] = mix(j['elbow' + s], r.mid);
       j['wrist' + s] = mix(j['wrist' + s], r.end);
@@ -243,10 +278,11 @@
     for (let i = 0; i <= 16; i++) {
       const pose = Figure.prototype.poseAt.call(tmp, (total * i) / 16);
       const j = solve(pose, ex.anchor, ex);
-      Object.keys(j).forEach((k) => grow(j[k], k === 'headC' ? L.head + 2 : 8));
+      Object.keys(j).forEach((k) => Array.isArray(j[k]) && grow(j[k], k === 'headC' ? L.head + 2 : 8));
     }
     const ground = ex.ground == null ? 290 : ex.ground;
     grow([x0, ground + 4], 0);
+    if (ex.bounds) { grow([ex.bounds[0], ex.bounds[1]], 0); grow([ex.bounds[2], ex.bounds[3]], 0); }
     if (ex.tool && ex.tool.cable) grow(ex.tool.cable.from, 8);
     (ex.props || []).forEach((p) => { if (p.type === 'top') { grow([p.x, p.y], 2); grow([p.x + TOP, p.y + TOP], 2); } });
     const pad = 22;
@@ -274,6 +310,71 @@
   }
   const pts = (...p) => p.map((q) => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join(' ');
 
+  /* ---------- кардиотренажёры ----------
+   * Каждый рисует раму один раз и возвращает функцию обновления подвижных частей.
+   * Точки педалей и поручней приходят из позы (ex.cycle), поэтому стопы и руки не «плывут». */
+  const LN = (g, a, b, w, cls) => el('line', { x1: a[0], y1: a[1], x2: b[0], y2: b[1], 'stroke-width': w, class: cls || 'fx-mach' }, g);
+  const setLine = (e, a, b) => { e.setAttribute('x1', a[0].toFixed(1)); e.setAttribute('y1', a[1].toFixed(1)); e.setAttribute('x2', b[0].toFixed(1)); e.setAttribute('y2', b[1].toFixed(1)); };
+  const MACHINES = {
+    treadmill(f) {
+      const g = f.layerBack, D = f.ex.deck, top = (x) => D.y + (D.x - x) * D.k;
+      LN(g, [292, top(292) + 8], [306, 150], 9, 'fx-mach');
+      LN(g, [303, 168], [262, 172], 6, 'fx-mach');
+      LN(g, [298, 146], [314, 130], 12, 'fx-mach');
+      LN(g, [300, 141], [309, 132], 5, 'fx-mach-lit');
+      LN(g, [112, 286], [128, 286], 8, 'fx-mach-dim');
+      LN(g, [288, top(288) + 10], [292, 286], 8, 'fx-mach-dim');
+      LN(g, [104, top(104) + 7], [296, top(296) + 7], 13, 'fx-mach');
+      const belt = LN(g, [106, top(106) + 1.5], [286, top(286) + 1.5], 3, 'fx-belt');
+      return (j, p) => belt.setAttribute('stroke-dashoffset', (p.belt || 0).toFixed(1));
+    },
+    bike(f) {
+      const g = f.layerBack, C = f.ex.crank;
+      LN(g, [136, 287], [176, 287], 6, 'fx-mach-dim'); LN(g, [240, 287], [284, 287], 6, 'fx-mach-dim');
+      LN(g, [158, 285], C, 8, 'fx-mach'); LN(g, C, [258, 284], 8, 'fx-mach');
+      LN(g, [172, 194], [192, 262], 8, 'fx-mach'); LN(g, [186, 236], [246, 206], 9, 'fx-mach');
+      LN(g, [262, 252], [240, 166], 8, 'fx-mach');
+      el('circle', { cx: 262, cy: 252, r: 27, class: 'fx-wheel' }, g);
+      const spokes = [0, 1, 2].map(() => LN(g, [0, 0], [0, 0], 2, 'fx-spoke'));
+      el('circle', { cx: 262, cy: 252, r: 5, class: 'fx-mach-hub' }, g);
+      LN(g, [240, 166], [250, 158], 6, 'fx-mach'); LN(g, [228, 163], [246, 161], 5, 'fx-mach');
+      LN(g, [246, 154], [254, 142], 8, 'fx-mach-lit');
+      LN(g, [156, 189], [184, 191], 8, 'fx-mach-seat');
+      const cF = LN(g, C, C, 4, 'fx-crank far'), pF = LN(g, C, C, 4, 'fx-pedal far');
+      const gN = el('g', {}, f.layerBody);
+      el('circle', { cx: C[0], cy: C[1], r: 9, class: 'fx-mach-hub' }, gN);
+      const cN = LN(gN, C, C, 4.5, 'fx-crank'), pN = LN(gN, C, C, 4.5, 'fx-pedal');
+      return (j, p) => {
+        setLine(cF, C, p.pedF); setLine(pF, [p.pedF[0] - 7, p.pedF[1] + 1], [p.pedF[0] + 7, p.pedF[1] + 1]);
+        setLine(cN, C, p.pedN); setLine(pN, [p.pedN[0] - 7, p.pedN[1] + 1], [p.pedN[0] + 7, p.pedN[1] + 1]);
+        spokes.forEach((e, i) => { const d = dir(-p.crank * 2 + i * 60); setLine(e, [262 - d[0] * 23, 252 - d[1] * 23], [262 + d[0] * 23, 252 + d[1] * 23]); });
+      };
+    },
+    elliptical(f) {
+      const g = f.layerBack, V = f.ex.pivot, W = [284, 258];
+      LN(g, [128, 288], [304, 288], 6, 'fx-mach-dim');
+      const far = { arm: LN(g, V, V, 5, 'fx-crank far'), rail: LN(g, V, V, 5, 'fx-crank far'), ped: LN(g, V, V, 6, 'fx-pedal far') };
+      LN(g, [276, 284], [262, 150], 9, 'fx-mach');
+      el('circle', { cx: W[0], cy: W[1], r: 25, class: 'fx-wheel' }, g);
+      const spokes = [0, 1, 2].map(() => LN(g, [0, 0], [0, 0], 2, 'fx-spoke'));
+      LN(g, [256, 146], [266, 132], 9, 'fx-mach-lit');
+      const n = el('g', {}, f.layerBody);
+      const near = { rail: LN(n, V, V, 5.5, 'fx-crank'), ped: LN(n, V, V, 7, 'fx-pedal') };
+      const a = el('g', {}, f.layerFront);
+      near.arm = LN(a, V, V, 5.5, 'fx-crank');
+      el('circle', { cx: V[0], cy: V[1], r: 5, class: 'fx-mach-hub' }, a);
+      return (j, p) => {
+        [['N', near], ['F', far]].forEach(([s, m]) => {
+          const h = p['ha' + s], q = p['ped' + s], u = norm(sub(h, V));
+          setLine(m.arm, [V[0] - u[0] * 26, V[1] - u[1] * 26], [h[0] + u[0] * 16, h[1] + u[1] * 16]);
+          setLine(m.rail, [q[0] + 4, q[1] + 3], [W[0] + (q[0] - 200) * 0.35, W[1] + (q[1] - 268) * 1.2]);
+          setLine(m.ped, [q[0] - 13, q[1] + 1], [q[0] + 13, q[1] + 1]);
+        });
+        spokes.forEach((e, i) => { const d = dir(-p.crank + i * 60); setLine(e, [W[0] - d[0] * 21, W[1] - d[1] * 21], [W[0] + d[0] * 21, W[1] + d[1] * 21]); });
+      };
+    },
+  };
+
   class Figure {
     constructor(container, ex, opts) {
       this.ex = ex;
@@ -289,6 +390,7 @@
       this.layerBody = el('g', { class: 'fx-body' }, this.svg);
       this.layerFront = el('g', { class: 'fx-front' }, this.svg);
       this.drawStatic();
+      this.machine = ex.machine && MACHINES[ex.machine] ? MACHINES[ex.machine](this) : null;
       this.makeBody();
       this.total = ex.frames.reduce((s, f) => s + f.d, 0);
       this.t = 0; this.cycle = 0; this.playing = false; this.last = null;
@@ -473,6 +575,8 @@
 
     poseAt(t) {
       const fr = this.ex.frames;
+      // непрерывное циклическое движение (кардио, «велосипед»): поза — функция фазы 0..1
+      if (this.ex.cycle) return full(this.ex.cycle((t / fr.reduce((s, f) => s + f.d, 0)) % 1));
       let acc = 0;
       for (let i = 0; i < fr.length; i++) {
         const f = fr[i];
@@ -489,6 +593,7 @@
     render(t) {
       const pose = this.poseAt(t);
       const j = solve(pose, this.ex.anchor, this.ex);
+      if (this.machine) this.machine(j, pose);
       const P = this.parts;
       const D = (k, d) => P[k].setAttribute('d', d);
       const along = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
@@ -512,7 +617,7 @@
         D('fa' + s, seg(j['elbow' + s], j['wrist' + s], 4.5, 3.1, 5.1, 4.7, 0.32, 1));
         D('hd' + s, seg(j['wrist' + s], j['hand' + s], 3.1, 3.9, 3.9, 3.7, 0.55, 1));
       });
-      const td = norm(sub(j.shoulder, j.hip));
+      const td = norm(sub(j.bent ? j.spine : j.shoulder, j.hip));
       const low = [j.hip[0] - td[0] * 3, j.hip[1] - td[1] * 3];
       if (this.ex.front) {
         D('torso', seg(along(j.hip, j.shoulder, 0.2), j.shoulder, 12.5, 15, 15.5, 15.5, 0.6, -1));
@@ -526,8 +631,8 @@
           'L' + f(at(j.hipN, -8, 0)) + 'Q' + f(at(j.hip, -10, 3)) + ' ' + f(cr) + 'Q' + f(at(j.hip, -10, -3)) + ' ' +
           f(at(j.hipF, -8, 0)) + 'L' + f(oF) + 'Q' + f(at(j.hip, 4, -16.5)) + ' ' + f(wF) + 'Z');
       } else {
-        D('torso', seg(along(j.hip, j.shoulder, 0.2), j.shoulder, 10.8, 9.6, 13.6, 11.6, 0.58, -1));
-        D('pelvis', seg(low, along(j.hip, j.shoulder, 0.3), 9.8, 10.4, 10.4, 10.4, 0.5, -1));
+        D('torso', j.bent ? bentTorso(j) : seg(along(j.hip, j.shoulder, 0.2), j.shoulder, 10.8, 9.6, 13.6, 11.6, 0.58, -1));
+        D('pelvis', seg(low, along(j.hip, j.bent ? j.spine : j.shoulder, j.bent ? 0.6 : 0.3), 9.8, 10.4, 10.4, 10.4, 0.5, -1));
       }
       D('neck', seg(j.shoulder, j.neck, 4.4, 4, 4.2, 4.2, 0.5, -1));
       const hd = dir(pose.head), front = [-hd[1], hd[0]];
@@ -565,7 +670,9 @@
         show(this.dbN, false); show(this.dbF, false);
       } else {
         show(this.goblet, false);
-        show(this.dbN, !!tool.dbN, j.handN);
+        // lap — гантель лежит на тазу (мост со скамьи)
+        const lap = tool.lap ? spineAt(j, 0.06) : null;
+        show(this.dbN, !!(tool.dbN || lap), lap ? [lap[0][0] + lap[1][0] * 14.5, lap[0][1] + lap[1][1] * 14.5] : j.handN);
         show(this.dbF, !!tool.dbF, j.handF);
       }
       if (tool.paddle) {
@@ -575,7 +682,7 @@
       } else this.paddle.style.display = 'none';
       if (tool.cable) {
         const from = tool.cable.from;
-        const to = tool.cable.hand === 'mid' ? mid : j['hand' + (tool.cable.hand || 'N')];
+        const to = tool.cable.to ? j[tool.cable.to] : tool.cable.hand === 'mid' ? mid : j['hand' + (tool.cable.hand || 'N')];
         this.cable.style.display = '';
         this.cable.setAttribute('x1', from[0]); this.cable.setAttribute('y1', from[1]);
         this.cable.setAttribute('x2', to[0]); this.cable.setAttribute('y2', to[1]);

@@ -23,6 +23,7 @@ global.window = global;
 globalThis.__realFetch = globalThis.fetch;
 global.fetch = () => Promise.reject(new Error('no fetch in build'));
 require(path.join(ROOT, 'js/exercises.js'));
+require(path.join(ROOT, 'js/shape.js'));
 require(path.join(ROOT, 'js/voice.js'));
 const V = window.PG.voice;
 
@@ -33,6 +34,7 @@ function ttsText(t) {
   if (/^\d+$/.test(t)) return (COUNT[+t] || t) + '.';
   return t
     .replace(/(\d+)\s*[–-]\s*(\d+)/g, '$1 до $2').replace(/°/g, ' градусов').replace(/[«»]/g, '')
+    .replace(/%/g, ' процентов')
     .replace(/\b0,5 килограмм/g, 'полкилограмма')
     .replace(/(\d+),5 килограмм/g, '$1 с половиной килограмма')
     .replace(/(\d+),25 килограмм/g, '$1 с четвертью килограмма')

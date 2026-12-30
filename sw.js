@@ -1,10 +1,10 @@
 /* Pickle Gym service worker.
  * Сначала сеть (свежая версия), при отсутствии интернета — кэш.
  * При каждом выпуске меняйте VERSION, тогда в приложении появится кнопка «Обновить». */
-const VERSION = 'pg-v0.13.0';
+const VERSION = 'pg-v0.14.0';
 const ASSETS = [
   './', 'index.html', 'manifest.webmanifest', 'css/styles.css',
-  'js/figure.js', 'js/exercises.js', 'js/voice.js', 'js/app.js', 'audio/manifest.json',
+  'js/figure.js', 'js/exercises.js', 'js/shape.js', 'js/voice.js', 'js/app.js', 'audio/manifest.json',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png',
 ];
 

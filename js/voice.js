@@ -33,6 +33,7 @@
     how: (ex) => 'Как делать. ' + ex.cues.join(' '),
     mistakes: (ex) => 'Частые ошибки: ' + ex.mistakes.map((m) => m.toLowerCase()).join(', ') + '.',
     rest: (sec) => `Отдых ${sec} секунд.`,
+    slow: 'Медленный темп.', // пауза между быстрыми интервалами
     switchSide: 'Смена стороны.',
     count: (n) => String(n),
     done: 'Тренировка завершена.',
@@ -51,14 +52,14 @@
       ['easy', 'normal', 'hard'].forEach((l) => { const [s, , r] = schemeFor(ex, l); rests.add(r); maxSets = Math.max(maxSets, s); });
       if (ex.kg) kgValues(ex).forEach((kg) => add(kgSpeech(ex, kg)));
     });
-    Object.keys(PROGRAM).forEach((k) => PROGRAM[k].list.forEach((id) => {
+    Object.keys(PROGRAM).forEach((k) => PROGRAM[k].list.flat().forEach((id) => {
       ['easy', 'normal', 'hard'].forEach((l) => { const [s, r, rest] = planScheme(k, EX[id], l); rests.add(rest); maxSets = Math.max(maxSets, s); if (EX[id].type === 'reps') maxReps = Math.max(maxReps, r); });
     }));
     rests.delete(0);
     [...rests].forEach((r) => add(P.rest(r)));
     for (let n = 2; n <= maxSets; n++) add(P.sets(n));
     for (let n = 1; n <= maxReps; n++) add(P.count(n));
-    [P.next, P.switchSide, P.done, ...P.praises, ...EXTRA].forEach(add);
+    [P.next, P.slow, P.switchSide, P.done, ...P.praises, ...EXTRA].forEach(add);
     return [...out];
   }
   /* Веса, которые реально встречаются: стартовые и всё, куда можно дойти кнопками ± в плеере
